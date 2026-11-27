@@ -79,6 +79,14 @@ Một scheduled task của Claude có thể mỗi sáng lấy dữ liệu trends
 
 Thay `<OWNER>/<REPO>` bằng repo của bạn, đặt lịch chạy hằng ngày và cấp quyền push cho task.
 
+## Trang đi kèm: Repo quan tâm
+
+Trang "Repo quan tâm" gom các repo bạn muốn theo dõi lâu dài: tóm tắt, ghi chú cách áp dụng, xếp một nhóm theo công dụng chính và gắn tag để lọc. Ảnh minh hoạ dùng 6 repo mẫu.
+
+<img src="docs/screenshots/favorites.png" alt="Trang Repo quan tâm (6 repo mẫu)" width="600">
+
+Prompt dựng trang và đồng bộ hằng ngày: [prompts/favorites.vi.md](prompts/favorites.vi.md) (tiếng Việt) · [prompts/favorites.en.md](prompts/favorites.en.md) (tiếng Anh).
+
 ## Lưu ý
 
 - Nút **☆ Quan tâm** chỉ hoạt động ở bản gốc trên Claude (cần bộ lưu trữ của artifact). Ngoài Claude, nút tự ẩn; mọi phần khác vẫn chạy bình thường.

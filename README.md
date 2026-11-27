@@ -79,6 +79,14 @@ A Claude scheduled task can fetch trendshift every morning, write summaries for 
 
 Replace `<OWNER>/<REPO>` with your repository, set a daily schedule, and give the task push access.
 
+## Companion page: favorite repos
+
+A separate "Repo quan tâm" page collects the repos you want to follow long-term: summary, a note on how to apply it, one group by main use, and tags for filtering. The screenshot uses 6 sample repos.
+
+<img src="docs/screenshots/favorites.png" alt="Favorite repos page (6 sample repos)" width="600">
+
+Prompts to build the page and keep it synced daily: [prompts/favorites.en.md](prompts/favorites.en.md) (English) · [prompts/favorites.vi.md](prompts/favorites.vi.md) (Vietnamese).
+
 ## Notes
 
 - The **☆ Quan tâm** ("favorite") button only works in the original version hosted on Claude, which has artifact storage. Outside Claude it hides itself; everything else works normally.
