@@ -1,0 +1,6417 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>GitHub Trending Log</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: một cột; bảng tháng → biểu đồ xu hướng → mục ngày (chỉ repo mới). Toàn bộ dữ liệu nằm trong khối JSON #trend-data */
+:root{
+  --bg:#f5f7f6; --surface:#ffffff; --fg:#17201d; --muted:#5d6b66; --line:#dbe3e0; --grid:#e8eeec;
+  --accent:#0f7a5c; --accent-soft:#e2f2ec; --sec:#9a3b16; --sec-soft:#fbe9df; --both:#8a6400; --both-soft:#fbf1d6;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100;
+  --font-body:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1513; --surface:#161e1b; --fg:#e4ece9; --muted:#93a39d; --line:#26322e; --grid:#1f2925;
+  --accent:#4cc79f; --accent-soft:#16332a; --sec:#f0a07a; --sec-soft:#3a2219; --both:#e6c25a; --both-soft:#332a12;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1513; --surface:#161e1b; --fg:#e4ece9; --muted:#93a39d; --line:#26322e; --grid:#1f2925;
+  --accent:#4cc79f; --accent-soft:#16332a; --sec:#f0a07a; --sec-soft:#3a2219; --both:#e6c25a; --both-soft:#332a12;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.55}
+.wrap{max-width:820px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:32px}
+header h1{font-size:1.75rem;line-height:1.2;margin:0;text-wrap:balance;letter-spacing:-.01em}
+header h1 span{font-family:var(--font-mono);color:var(--accent);font-weight:600}
+header p{margin:6px 0 0;color:var(--muted);max-width:65ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:.8rem;color:var(--muted);align-items:center}
+.tag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.tag.sec{background:var(--sec-soft);color:var(--sec)}
+.tag.both{background:var(--both-soft);color:var(--both)}
+.block{display:flex;flex-direction:column;gap:12px}
+.block-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;padding-top:20px;border-top:2px solid var(--fg)}
+.block-head h2{margin:0;font-size:1.3rem;text-wrap:balance}
+.sort{font-size:.82rem;color:var(--muted)}
+.secline{margin:0;font-size:.88rem;padding:8px 12px;border-radius:6px;background:var(--sec-soft)}
+.secline b{font-family:var(--font-mono);font-weight:600;font-size:.85rem}
+.secline span{color:var(--sec);font-weight:600;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;margin-right:6px}
+ol.repos{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+ol.repos>li{display:grid;grid-template-columns:2.2rem 1fr;gap:2px 10px;padding:12px 14px;border-top:1px solid var(--line)}
+ol.repos>li:first-child{border-top:0}
+.rk{grid-row:span 2;font-family:var(--font-mono);font-size:.85rem;color:var(--muted);padding-top:2px;font-variant-numeric:tabular-nums}
+.line1{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.slug{font-family:var(--font-mono);font-weight:600;font-size:.92rem;color:var(--accent);text-decoration:none;overflow-wrap:anywhere}
+.slug:hover,.slug:focus-visible{text-decoration:underline}
+.meta{font-family:var(--font-mono);font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.purpose{margin:0;min-width:0}
+.entry{display:flex;flex-direction:column;gap:12px}
+.entry-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;border-top:1px solid var(--line);padding-top:16px}
+.entry-head h3{margin:0;font-size:1.1rem}
+.entry-head time{font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}
+.src-label{margin:0;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.src-label a{color:inherit}
+.note{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:6px;color:var(--muted);font-size:.9rem}
+/* chart */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-family:var(--font-mono);font-size:.76rem;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed="true"]{color:var(--fg);border-color:var(--fg)}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chart-box{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 8px 8px}
+.chart-box svg{display:block;width:100%;height:auto;overflow:visible}
+.chart-box text{font-family:var(--font-mono);font-size:11px;fill:var(--muted)}
+.chart-box text.dl{fill:var(--fg);font-size:11px;font-weight:600}
+.tip{position:absolute;pointer-events:none;background:var(--fg);color:var(--bg);font-size:.78rem;padding:6px 9px;border-radius:6px;font-family:var(--font-mono);white-space:nowrap;transform:translate(-50%,-100%);z-index:2}
+.tip div{display:flex;gap:6px;align-items:center}
+.tip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;font-family:var(--font-mono);font-size:.78rem;font-variant-numeric:tabular-nums;min-width:100%}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+details{font-size:.9rem}
+summary{cursor:pointer;color:var(--muted)}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+footer{color:var(--muted);font-size:.82rem;max-width:65ch}
+.fav{font:inherit;font-size:.74rem;font-weight:600;margin-left:auto;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;white-space:nowrap}
+.fav:hover{border-color:var(--accent);color:var(--accent)}
+.fav[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.fav:disabled{opacity:.5;cursor:progress}
+.fav:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.favbar{display:none;margin:12px 0 0;font-size:.82rem;color:var(--muted)}
+.favbar.on{display:block}
+.favbar b{color:var(--accent)}
+.favmsg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:.85rem;z-index:5;max-width:calc(100% - 32px)}
+@media (max-width:480px){ol.repos>li{grid-template-columns:1.8rem 1fr;padding:10px 12px}}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>GitHub Trending <span>log</span></h1>
+  <p>Repo đang lên trên GitHub, cập nhật mỗi sáng từ trendshift.io (top ngày, top tuần, top tháng). Từ 05/11/2026 top ngày lấy từ trang chủ trendshift thay cho marc-ko/daily-trending-repo. Bảng "Top tuần hiện tại" luôn lấy số sao/fork và thứ hạng của lần cập nhật mới nhất. Ở mục ngày, mỗi repo chỉ hiện một lần (ở ngày đầu tiên xuất hiện) nhưng số liệu và thứ tự được tính lại theo lần cập nhật mới nhất.</p>
+  <p class="favbar" id="favbar">Bấm <b>☆ Quan tâm</b> ở repo bạn thích để lưu vào trang <a href="https://claude.ai/artifact/SG8SXoci66UQ8YqQebXGde" target="_blank" rel="noopener">Repo quan tâm</a> (tự đồng bộ và phân loại vài phút sau khi bấm). Đang lưu: <b id="favcount">0</b> repo.</p>
+  <div class="legend"><span class="tag sec">Security</span> liên quan bảo mật <span class="tag both">2 nguồn</span> có ở cả top tuần và top ngày</div>
+</header>
+
+<section class="block" id="now"></section>
+<section class="block" id="month"></section>
+<section class="block" id="trend"></section>
+<section class="block" id="days"></section>
+
+<footer>"★ … tổng" là tổng sao hiện tại trên GitHub của mọi repo, cập nhật mỗi tối; số trong ngoặc là sao tăng so với lần cập nhật trước. "+sao" và "+fork" là số tăng trong kỳ do trendshift.io ghi (tuần hoặc tháng), không phải tổng. "TS #" là hạng trên trendshift ở lần cập nhật mới nhất; repo đã rời top tuần giữ số liệu của ngày cuối cùng còn trong top. "điểm" ở top ngày là điểm xếp hạng của trendshift, không phải số sao. Ngôn ngữ chỉ ghi khi đã xác nhận từ trang repo. Dữ liệu mọi ngày được giữ nguyên trong trang.</footer>
+</div>
+
+<!-- DATA: lượt chạy hằng ngày chỉ sửa khối JSON này (thêm phần tử vào "days", thêm/sửa "months", thêm repo mới vào "repos"). Từ 11/11/2026 JS tự lấy số sao/fork mới nhất của từng repo từ "days" và xếp hạng lại ở mỗi lần cập nhật (bảng "Top tuần hiện tại" + mục ngày); không cần sửa số liệu của ngày cũ. -->
+<script type="application/json" id="trend-data">
+{
+ "repos": {
+  "deepseek-ai/dsh-superagent-prototype": {
+   "purpose": "Coding agent gắn với một repo GitHub, chạy trên DeepSeek Harness: nhận việc từ người được phép, tự làm trong phiên riêng rồi trả lời bằng pull request. Bản nghiên cứu, chưa dùng cho production.",
+   "lang": "TypeScript",
+   "sec": false
+  },
+  "vercel-labs/agent-desktop": {
+   "purpose": "CLI \"computer use\" cho AI agent: điều khiển ứng dụng desktop qua accessibility tree của hệ điều hành thay vì chụp màn hình. Dùng khi muốn agent thao tác app thật trên máy.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "storytold/craft-anything": {
+   "purpose": "App desktop, CLI và MCP server: phân tích một website/app/game, cho coding agent dựng lại bản mới rồi so với bản gốc. Dành cho dev muốn hiểu và tái tạo phần mềm theo kiểu clean-room.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "pingdotgg/t3code": {
+   "purpose": "Bảng điều khiển các coding agent trên máy (Claude Code, Codex, Cursor) từ app mobile, web hoặc desktop. Dành cho dev đã có subscription và muốn điều khiển agent từ xa; còn rất sớm, nhiều lỗi.",
+   "lang": "TypeScript",
+   "sec": false
+  },
+  "morluto/rea": {
+   "purpose": "Dùng agent để reverse engineer phần mềm, từ hành vi của app xuống tới binary native. Hữu ích cho phân tích malware, nghiên cứu lỗ hổng hoặc audit app bên thứ ba.",
+   "lang": "",
+   "sec": true
+  },
+  "l0ng-ai/openidea": {
+   "purpose": "IDE viết bằng Rust, phím tắt kiểu IntelliJ, có sẵn editor, debugger, Git, terminal và công cụ database. Dành cho dev muốn IDE nhẹ thay JetBrains.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "JiaFeiMiao-K-Cat/DiscImageStudio": {
+   "purpose": "Tool Windows chuyển một bức ảnh thành dữ liệu ghi lên đĩa CD/DVD, để sau khi burn thì mặt đĩa hiện ra hình đó. Dành cho người có ổ ghi đĩa thích làm disc art.",
+   "lang": "C#",
+   "sec": false
+  },
+  "ccch1mneyyy/dsh-Go": {
+   "purpose": "Bản DeepSeek Harness chạy trực tiếp trên điện thoại, đồng thời điều khiển từ xa được máy tính. Dành cho người muốn dùng agent khi không ngồi trước máy.",
+   "lang": "",
+   "sec": false
+  },
+  "NVIDIA/auto-ontology": {
+   "purpose": "Framework dựng lớp ngữ nghĩa dạng đồ thị (ontology) trên dữ liệu, giúp LLM/agent sinh truy vấn chính xác, lấy ngữ cảnh và giải thích được kết quả. Dành cho team làm agent trên dữ liệu doanh nghiệp.",
+   "lang": "Python",
+   "sec": false
+  },
+  "heydamir/unslop": {
+   "purpose": "Skill cho Claude, sửa giao diện \"vibecode\" trông kiểu AI thành giao diện có thiết kế thật.",
+   "lang": "",
+   "sec": false
+  },
+  "BryceYuuu/RUN": {
+   "purpose": "Sổ tay di cư bằng tiếng Trung: 36 nước châu Âu, 110 lộ trình định cư. Tài liệu tham khảo, không phải phần mềm.",
+   "lang": "",
+   "sec": false
+  },
+  "patch-gg/pixelfx": {
+   "purpose": "232 hiệu ứng pixel art dạng đoạn code nhỏ, kèm skill Claude Code để tự tạo hiệu ứng mới. Dành cho người làm game hoặc giao diện phong cách retro.",
+   "lang": "",
+   "sec": false
+  },
+  "wangzan101/Mika": {
+   "purpose": "Trợ lý AI chạy ngay trên điện thoại Android, tự thao tác app và web để làm xong việc thay người dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "modelflare-ai/AnyModelBot": {
+   "purpose": "Nền tảng bot AI chạy local, gọi nhiều nhà cung cấp model qua một API key, dùng qua app, WeChat hoặc Feishu, trả theo mức dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "D4Vinci/Scrapling": {
+   "purpose": "Framework web scraping từ một request đơn lẻ tới crawl quy mô lớn. Dành cho người cần thu thập dữ liệu web, kể cả trang có chống bot.",
+   "lang": "",
+   "sec": false
+  },
+  "anomalyco/hex": {
+   "purpose": "App đọc chính tả cho macOS chạy local: giữ phím tắt, nói, rồi dán chữ vào bất kỳ app nào. Hợp cho người muốn gõ bằng giọng mà không gửi âm thanh lên cloud.",
+   "lang": "",
+   "sec": false
+  },
+  "OpenSelena/omniget": {
+   "purpose": "Trình tải xuống mã nguồn mở (Tauri, Rust, Svelte) cho khoá học, YouTube, nhạc và hơn 1.800 trang.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "haydenschmitty/floorplan": {
+   "purpose": "Vẽ bản đồ tương tác, giải thích bằng ngôn ngữ thường, cho cả một codebase (Claude hoặc Codex vẽ). Giúp người mới vào dự án nắm cấu trúc code nhanh.",
+   "lang": "",
+   "sec": false
+  },
+  "hoochanlon/fq-book": {
+   "purpose": "Sách tiếng Trung giải thích proxy, tunnel, VPN hoạt động thế nào và các kỹ thuật chặn mạng của GFW. Tài liệu tham khảo về bảo mật và kiểm duyệt mạng.",
+   "lang": "",
+   "sec": true
+  },
+  "thtbee/nectarlink": {
+   "purpose": "Kết nối điện thoại Android với PC Windows (giống Phone Link), chạy local, mã hoá đầu cuối, không cần tài khoản.",
+   "lang": "",
+   "sec": false
+  },
+  "Donchitos/Claude-Code-Game-Studios": {
+   "purpose": "Biến Claude Code thành studio làm game: 49 agent, 72 skill workflow, phân vai theo kiểu studio thật. Dành cho indie dev làm game với AI.",
+   "lang": "",
+   "sec": false
+  },
+  "patchy631/ai-engineering-hub": {
+   "purpose": "Kho hướng dẫn chuyên sâu về LLM, RAG và ứng dụng AI agent thực tế, kèm code mẫu. Dành cho kỹ sư muốn học xây ứng dụng AI.",
+   "lang": "",
+   "sec": false
+  },
+  "benjitaylor/skills": {
+   "purpose": "Skill \"Stageshow\" cho coding agent: dựng UI sản phẩm minh hoạ bằng React (ảnh tĩnh, thẻ tính năng, demo con trỏ, bento grid) và tự quay lại kết quả để kiểm tra. Dành cho người làm ảnh/video giới thiệu sản phẩm.",
+   "lang": "",
+   "sec": false
+  },
+  "Ebony-Vinyl/dsh-our-free-model": {
+   "purpose": "Plugin cho DeepSeek Harness, tự nhận cho dùng model frontier miễn phí, không giới hạn, không cần đăng nhập hay API key. Nên thận trọng về nguồn gốc truy cập trước khi dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "thedotmack/claude-mem": {
+   "purpose": "Bộ nhớ lâu dài cho coding agent: ghi lại, nén và nạp lại ngữ cảnh giữa các phiên làm việc, hỗ trợ nhiều agent.",
+   "lang": "",
+   "sec": false
+  },
+  "deepseek-ai/deepseek-harness": {
+   "purpose": "Harness chạy agent của DeepSeek, mọi tính năng đều là plugin. Đây là nền cho các repo dsh khác trong bảng tuần này.",
+   "lang": "",
+   "sec": false
+  },
+  "floci-io/floci": {
+   "purpose": "Giả lập AWS chạy local, miễn phí, thay cho LocalStack. Dùng để test code và hạ tầng AWS mà không tốn tiền cloud.",
+   "lang": "",
+   "sec": false
+  },
+  "Verlintas/NOIR": {
+   "purpose": "App desktop audit một thiết bị Android: quyền của app, endpoint app gọi tới, mức rủi ro, kèm cách khắc phục có thể hoàn tác. Hợp cho kiểm tra quyền riêng tư hoặc audit máy công ty.",
+   "lang": "",
+   "sec": true
+  },
+  "edenfunf/reelmimic": {
+   "purpose": "Đưa vào một video mẫu, một nhóm agent (Claude Code hoặc Codex) tạo ra video mới cùng phong cách. Dành cho người làm nội dung video ngắn.",
+   "lang": "",
+   "sec": false
+  },
+  "Usagi-org/ai-goofish-monitor": {
+   "purpose": "Theo dõi tin đăng trên chợ đồ cũ Xianyu (Goofish) theo thời gian thực hoặc theo lịch, dùng Playwright và AI lọc tin, có giao diện quản lý.",
+   "lang": "",
+   "sec": false
+  },
+  "caru-ini/stack-diagram": {
+   "purpose": "Agent skill: mô tả stack bằng một câu, nhận lại sơ đồ kiến trúc có logo chính thức. Tiện cho tài liệu và slide system design.",
+   "lang": "",
+   "sec": false
+  },
+  "mromidev/claude-animated-shorts": {
+   "purpose": "Skill Claude miễn phí tạo video ngắn hoạt hình (nhân vật 2D trong cảnh 3D) bằng three.js và Remotion.",
+   "lang": "",
+   "sec": false
+  },
+  "Thysrael/Horizon": {
+   "purpose": "\"Radar tin tức\" dùng AI, tự tạo bản tin hằng ngày bằng tiếng Anh và tiếng Trung từ các nguồn bạn chọn.",
+   "lang": "",
+   "sec": false
+  },
+  "mattpocock/skills": {
+   "purpose": "Bộ skill cho coding agent do Matt Pocock chia sẻ từ thư mục .agents cá nhân, dành cho kỹ sư muốn nạp sẵn quy trình làm việc thực tế vào Claude Code, Codex và các agent tương tự.",
+   "lang": "",
+   "sec": false
+  },
+  "worldonlyu/Google_AI_Pro_2Year_ZeroCost_Auto": {
+   "purpose": "Công cụ Windows (tiếng Trung) tự động đăng ký hàng loạt bản dùng thử Google AI Pro: đăng nhập nhiều tài khoản, gắn thẻ thanh toán, chỉ bấm mua khi giá 0 USD rồi huỷ gia hạn. Nhiều khả năng vi phạm điều khoản của Google, README còn quảng cáo cửa hàng bán thẻ; không nên dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "agentclientprotocol/codex-acp": {
+   "purpose": "Server Agent Client Protocol (ACP) bọc Codex CLI, để các IDE và client hỗ trợ ACP gọi Codex như một coding agent tích hợp sẵn. Dành cho dev muốn dùng Codex trong editor của mình.",
+   "lang": "",
+   "sec": false
+  },
+  "s1dashu/quiet-md": {
+   "purpose": "App ghi chú native cho macOS và Windows (Rust + GPUI), lưu local, tương thích định dạng tài liệu Feishu/Lark. Dành cho người cần app note nhanh, nhẹ, làm việc với Feishu.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "JuneYaooo/rea-video": {
+   "purpose": "Phân tích ngược một video theo từng cảnh: khung hình, chữ, dựng và âm thanh được làm thế nào, rồi đưa ra cách làm lại. Dành cho người làm video ngắn muốn học kỹ thuật từ video mẫu.",
+   "lang": "",
+   "sec": false
+  },
+  "Minireel/HGhub": {
+   "purpose": "Client không chính thức (Tauri + React) cho Windows và Android của một trang phim ngắn Trung Quốc, có proxy HLS và giải mã ảnh bìa. Tác giả ghi là dự án học tập, không lưu trữ nội dung.",
+   "lang": "",
+   "sec": false
+  },
+  "KKKKhazix/agent-autoloop": {
+   "purpose": "Cho agent dòng lệnh chạy nền, tự nhận việc và theo tới khi xong, chỉ gửi thẻ hỏi người dùng khi gặp chỗ cần quyết định. Dành cho người muốn giao việc dài hơi cho coding agent.",
+   "lang": "",
+   "sec": false
+  },
+  "zortos293/Lichii": {
+   "purpose": "Trình giả lập Nintendo Switch 2, tác giả ghi là còn rất thử nghiệm. Dành cho người theo dõi mảng emulator.",
+   "lang": "",
+   "sec": false
+  },
+  "cloudflare/security-audit-skill": {
+   "purpose": "Skill của Cloudflare biến coding agent thành auditor bảo mật: trinh sát kiến trúc và trust boundary, nhiều sub-agent săn lỗi theo coverage ledger, verifier độc lập tìm cách bác bỏ từng phát hiện, xuất findings.json theo schema (confirmed / needs_validation / rejected) kèm báo cáo. Dành cho security engineer và dev muốn audit code bằng agent có kiểm chứng.",
+   "lang": "",
+   "sec": true
+  },
+  "govijr/terminal-mac": {
+   "purpose": "Chạy một máy ảo macOS thật trên Apple silicon, stream màn hình vào terminal và mở công cụ MCP (chụp màn hình, click, gõ phím) để agent điều khiển VM mà không đụng vào máy chủ. Dành cho người chạy computer-use agent cần môi trường cô lập; bản đầu, còn sớm.",
+   "lang": "",
+   "sec": false
+  },
+  "gauge-sh/gauge-cli": {
+   "purpose": "CLI mã nguồn mở của Gauge để đo và cải thiện dần skill, CLI, SDK, MCP, API hoặc tài liệu sao cho agent dùng tốt hơn. Dành cho team làm công cụ cho agent.",
+   "lang": "",
+   "sec": false
+  },
+  "bicho-fyi/bicho": {
+   "purpose": "Hệ thống theo dõi lỗi tự host trên Cloudflare Workers, nhận dữ liệu qua OTLP và có công cụ MCP để agent điều tra lỗi. Dành cho team muốn thay Sentry bằng giải pháp tự vận hành.",
+   "lang": "",
+   "sec": false
+  },
+  "harry0703/MoneyPrinterTurbo": {
+   "purpose": "Tạo video ngắn HD tự động từ một chủ đề hoặc từ khoá bằng LLM và workflow tự động (kịch bản, hình, phụ đề, nhạc). Dành cho người làm nội dung video số lượng lớn.",
+   "lang": "",
+   "sec": false
+  },
+  "Djihads80/Eglantine": {
+   "purpose": "Một trình giả lập Nintendo Switch 2 khác, cũng ghi là còn rất thử nghiệm.",
+   "lang": "",
+   "sec": false
+  },
+  "max-sixty/worktrunk": {
+   "purpose": "CLI quản lý Git worktree, thiết kế cho cách làm việc chạy nhiều AI agent song song trên cùng một repo (mỗi agent một worktree). Dành cho dev hay giao việc cho nhiều coding agent cùng lúc.",
+   "lang": "",
+   "sec": false
+  },
+  "sherlock-project/sherlock": {
+   "purpose": "Công cụ OSINT dòng lệnh: dò một username trên hàng trăm mạng xã hội để tìm các tài khoản cùng tên. Dùng cho điều tra OSINT, threat intel, kiểm tra dấu vết số; cần dùng có trách nhiệm, không để theo dõi hay quấy rối người khác.",
+   "lang": "",
+   "sec": true
+  },
+  "stablyai/orca": {
+   "purpose": "Nơi điều khiển cả một nhóm coding agent (Claude Code và các agent khác) bằng subscription sẵn có của bạn, chạy trên desktop, mobile hoặc runtime từ xa. Dành cho dev chạy nhiều agent song song.",
+   "lang": "",
+   "sec": false
+  },
+  "milind-soni/OpenMausBot": {
+   "purpose": "App chat mã nguồn mở chạy trên máy, quản lý một nhóm bot AI: mỗi bot là một agent thật (Claude, Codex hoặc Grok CLI có sẵn trên máy) với tính cách, model, máy ảo và app kết nối riêng (Gmail, Slack). Dành cho người muốn bản tự host thay cho Grok Bot của xAI; lưu ý API key lưu dạng văn bản thường trong file cấu hình.",
+   "lang": "TypeScript",
+   "sec": false
+  },
+  "anomalyco/rune": {
+   "purpose": "Framework UI native (repo chỉ ghi 'Rune: Native UI framework', README chưa mô tả rõ tính năng hay đối tượng dùng). Thuộc tổ chức anomalyco (cùng tổ chức với app hex).",
+   "lang": "",
+   "sec": false
+  },
+  "OpenMontageInc/OpenMontage": {
+   "purpose": "Hệ thống sản xuất video mã nguồn mở theo kiểu agent: 12 pipeline và hơn 100 công cụ để AI agent tự lên kịch bản, dựng và xuất video. Dành cho người làm nội dung video muốn tự động hoá khâu sản xuất.",
+   "lang": "",
+   "sec": false
+  },
+  "jhaizhou-ops/S2Arm": {
+   "purpose": "Biên dịch tĩnh (static recompilation ARM64 + Metal) game Nintendo Switch của chính bạn để chạy native trên iPhone, iPad và Mac. Dành cho người sở hữu game Switch và thiết bị Apple; cần tự cung cấp file game và khoá giải mã, dự án không kèm theo, nên cân nhắc vấn đề bản quyền.",
+   "lang": "",
+   "sec": false
+  },
+  "janestreet/agent_skills": {
+   "purpose": "Bộ agent skill (SKILL.md) của Jane Street, hiện chỉ có skill \"socratic-tutor\" biến LLM thành gia sư hỏi-đáp kiểu Socrates. Dành cho người muốn học một chủ đề qua chatbot/agent.",
+   "lang": "",
+   "sec": false
+  },
+  "anefzaoui/misterdownloadmanager": {
+   "purpose": "Trình quản lý tải xuống miễn phí cho Windows, macOS, Linux, thay thế Internet Download Manager: tải nhiều luồng, bắt link từ trình duyệt, torrent/magnet, tải video. Dành cho người hay tải file lớn.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "meta/astryx": {
+   "purpose": "Design system React mã nguồn mở của Meta: hơn 150 component, theming, template và CLI, xây trên React 19 và StyleX, tài liệu viết để cả người lẫn AI coding agent cùng dùng. Dành cho dev React.",
+   "lang": "",
+   "sec": false
+  },
+  "Ray-lea/Argus": {
+   "purpose": "Trình quản lý tác vụ cho Windows: tiến trình, hiệu năng, service, startup, kết nối mạng, tra file đang bị khoá và lịch sử 7 ngày, có service đặc quyền và driver cảm biến tuỳ chọn. Dành cho người muốn Task Manager mạnh hơn.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "0sec-labs/0": {
+   "purpose": "\"AI security harness\" có web UI local, CLI và MCP server cho phân tích code, pentest, nghiên cứu lỗ hổng, reverse engineering (dùng Ghidra) và sửa lỗi. Dành cho security researcher, pentester, team AppSec; bản research preview, chỉ dùng trên hệ thống được phép.",
+   "lang": "",
+   "sec": true
+  },
+  "huamidev/GestaltX": {
+   "purpose": "Trình sửa MobileGestalt cho iPhone/iPad iOS 27.x dựa trên exploit: đổi cờ tính năng thiết bị (mã vùng, Apple Intelligence, Dynamic Island…), sao lưu/khôi phục. Dành cho người thích vọc iOS; lưu ý dùng exploit và lách giới hạn vùng có thể vi phạm điều khoản Apple và gây rủi ro cho máy.",
+   "lang": "",
+   "sec": false
+  },
+  "google/elephant-goldfish-model": {
+   "purpose": "Plugin cho Claude Code, Codex, Antigravity…: một agent soạn đặc tả phần mềm, các agent \"goldfish\" ngữ cảnh mới phản biện trước khi code. Dành cho dev làm thiết kế theo spec với AI agent; không phải sản phẩm Google hỗ trợ chính thức.",
+   "lang": "",
+   "sec": false
+  },
+  "NotRexed/Hookshot": {
+   "purpose": "Bản biên dịch tĩnh Zelda: Ocarina of Time (bản Switch 2) chạy native trên Windows và Linux với renderer Vulkan; người dùng tự cung cấp bản game. Dành cho fan Zelda và modder; README cho biết có người báo file phát hành là Trojan (tác giả phủ nhận), nên quét virus trước khi chạy.",
+   "lang": "",
+   "sec": false
+  },
+  "tangerineturtle1/NX2navi": {
+   "purpose": "Một bản biên dịch tĩnh khác của Ocarina of Time (Switch 2, bản 1.1.1) thành app Windows x86-64 dùng Vulkan, cần file game tự dump từ máy của mình; phần lớn code do AI agent viết. Dành cho fan Zelda có sẵn bản dump.",
+   "lang": "",
+   "sec": false
+  },
+  "DIYgod/pinky": {
+   "purpose": "Cho AI agent (Claude Code, Codex, Cursor…) điều khiển điện thoại Android/iPhone thật qua MCP, người dùng theo dõi và duyệt thanh toán, thao tác rủi ro. Bản pre-alpha; lưu ý README có cách để app ngân hàng vẫn chạy với agent, có thể trái điều khoản của ngân hàng.",
+   "lang": "",
+   "sec": false
+  },
+  "h4ckf0r0day/obscura": {
+   "purpose": "Engine trình duyệt headless viết bằng Rust, hỗ trợ Chrome DevTools Protocol để Puppeteer/Playwright điều khiển. Dành cho người làm AI agent và scraping; quảng cáo tính năng chống phát hiện bot, dễ vi phạm điều khoản trang đích.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "vercel-labs/agent-browser": {
+   "purpose": "CLI tự động hoá trình duyệt cho AI agent của Vercel: daemon chạy nền, tham chiếu phần tử từ accessibility snapshot, MCP server. Dành cho dev và agent cần thao tác web.",
+   "lang": "",
+   "sec": false
+  },
+  "yetone/magpie": {
+   "purpose": "App menu bar macOS kiêm gateway local cho coding agent (Claude Code, Codex, Gemini CLI…) dùng nhiều nhà cung cấp model, có định tuyến, failover và profile. Lưu ý: tính năng xoay vòng nhiều tài khoản subscription, \"warm-up\" quota và dùng chung tài khoản có thể vi phạm điều khoản dịch vụ.",
+   "lang": "",
+   "sec": false
+  },
+  "expo/exact": {
+   "purpose": "Runtime ứng dụng đa nền tảng của Expo: mô tả giao diện bằng ngôn ngữ khai báo \"Contract\", viết logic bằng TypeScript hoặc Rust, một mã nguồn chạy native trên web, macOS, iOS và Linux; thiết kế để AI agent tự build, chạy và test. Dành cho dev app; còn pre-1.0, thay đổi hằng ngày, chưa ổn định API.",
+   "lang": "",
+   "sec": false
+  },
+  "FluentRead/FluentRead": {
+   "purpose": "Tiện ích trình duyệt mã nguồn mở dịch song ngữ trang web (hiện bản gốc kèm bản dịch). Dành cho người hay đọc tài liệu tiếng nước ngoài.",
+   "lang": "",
+   "sec": false
+  },
+  "anthropics/skills": {
+   "purpose": "Kho Agent Skills công khai của Anthropic: các skill mẫu để Claude và agent nạp thêm quy trình, công cụ chuyên biệt. Dành cho người dùng Claude và dev muốn viết skill riêng.",
+   "lang": "",
+   "sec": false
+  },
+  "homeassistant-ai/ha-mcp": {
+   "purpose": "MCP server để cấu hình và tự động hoá Home Assistant bằng Claude, ChatGPT và các trợ lý AI khác. Dành cho người dùng nhà thông minh Home Assistant.",
+   "lang": "",
+   "sec": false
+  },
+  "anthropics/claude-quickstarts": {
+   "purpose": "Bộ dự án mẫu của Anthropic giúp dev nhanh chóng dựng ứng dụng triển khai được bằng Claude API. Dành cho dev mới bắt đầu với Claude API.",
+   "lang": "",
+   "sec": false
+  },
+  "shinyobjectz/raea": {
+   "purpose": "\"Render Anything Engine\": mô tả cho AI thứ cần làm (video, motion graphics, 3D, game), AI viết bằng React/TypeScript và engine render trên GPU của bạn; chạy trên macOS, Linux, Windows. Dành cho người làm nội dung và dev đồ hoạ.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "google-deepmind/mujoco": {
+   "purpose": "MuJoCo: trình mô phỏng vật lý đa khớp có tiếp xúc, đa dụng, của Google DeepMind. Dành cho nhà nghiên cứu robot, reinforcement learning và mô phỏng cơ học.",
+   "lang": "",
+   "sec": false
+  },
+  "we-promise/sure": {
+   "purpose": "App quản lý tài chính cá nhân mã nguồn mở do cộng đồng phát triển. Dành cho người muốn tự theo dõi thu chi, tài sản của mình.",
+   "lang": "",
+   "sec": false
+  },
+  "RunanywhereAI/trnrt": {
+   "purpose": "Engine suy luận LLM mã nguồn mở cho chip AWS Trainium: megakernel NKI, ngữ cảnh 1 triệu token, API tương thích OpenAI. Dành cho team chạy LLM trên hạ tầng AWS Trainium.",
+   "lang": "",
+   "sec": false
+  },
+  "amosblomqvist/learnharness": {
+   "purpose": "App desktop (macOS, Windows, Linux) dùng AI agent để học chủ đề khó: dò kiến thức sẵn có, lập lộ trình theo phụ thuộc, dạy từng bước, cho luyện tập và giữ đồ thị kiến thức qua các phiên. Dành cho người tự học; dữ liệu vẫn gửi tới nhà cung cấp model, bản cài Windows chưa ký.",
+   "lang": "",
+   "sec": false
+  },
+  "ZhuLinsen/daily_stock_analysis": {
+   "purpose": "Hệ thống phân tích cổ phiếu đa thị trường dùng LLM: nhiều nguồn giá, tin tức thời gian thực, bảng quyết định và tự gửi thông báo, chạy theo lịch không tốn phí. Dành cho nhà đầu tư cá nhân; chỉ nên coi là tham khảo, không phải lời khuyên đầu tư.",
+   "lang": "",
+   "sec": false
+  },
+  "shadcn/improve": {
+   "purpose": "Dùng model mạnh nhất để audit codebase và viết kế hoạch cho các model rẻ hơn thực thi. Dành cho dev muốn tối ưu chi phí khi làm việc với coding agent.",
+   "lang": "",
+   "sec": false
+  },
+  "Lee-xeo/Claude-Cage": {
+   "purpose": "App Mac (bản alpha, cộng đồng, không liên quan Anthropic) gom máy ảo Linux, terminal, trình duyệt và editor vào một cửa sổ để chạy Claude Code, mọi kết nối đi qua proxy Clash/Mihomo và giả múi giờ/ngôn ngữ khớp IP proxy. Cảnh báo: README nói rõ mục đích là né việc Anthropic hạn chế/khoá tài khoản theo khu vực, nhiều khả năng vi phạm điều khoản; không nên dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "GoogleChrome/modern-web-guidance": {
+   "purpose": "Bộ agent skill kèm CLI giúp coding agent (Claude Code, Codex, Copilot CLI…) dùng hướng dẫn web platform và dữ liệu tương thích trình duyệt mới nhất, có lệnh quét code tìm pattern lỗi thời; do nhóm Chrome, Edge, Firefox và MDN duy trì. Dành cho web dev làm việc với AI agent; lưu ý CLI bật telemetry ẩn danh mặc định (tắt bằng DISABLE_TELEMETRY=1).",
+   "lang": "",
+   "sec": false
+  },
+  "aws/aws-emulator": {
+   "purpose": "Giả lập API AWS chạy local của chính AWS: chạy dạng server (Docker/gói Linux) hoặc nhúng vào test Rust, để dev và CI test code mà không cần gọi AWS hay có tài khoản. Không dùng cho production hoặc để test bảo mật; telemetry gửi về AWS bật mặc định (tắt được).",
+   "lang": "",
+   "sec": false
+  },
+  "GoogleChrome/modern-web-guidance-src": {
+   "purpose": "Repo nguồn của Modern Web Guidance (Chrome, Edge, Firefox, MDN cùng duy trì): nơi viết, hiệu chỉnh và đánh giá bộ skill giúp coding agent dùng API web hiện đại thay cho pattern cũ. Dành cho người đóng góp nội dung và dev muốn tự build/kiểm thử bộ hướng dẫn.",
+   "lang": "",
+   "sec": false
+  },
+  "kuafuai/andee": {
+   "purpose": "Agent AI cá nhân thử nghiệm chạy trên Android và Mac, tự đọc màn hình rồi bấm/gõ để điều khiển mọi app mà không cần tích hợp hay root; bộ nhớ và mật khẩu giữ trên máy. Dành cho người muốn trợ lý riêng tư trên thiết bị; lưu ý app xin quyền rất rộng (accessibility, SMS, danh bạ, có thể gửi tin/thanh toán thay bạn) và SECURITY.md nêu server WebSocket debug không xác thực.",
+   "lang": "Kotlin",
+   "sec": false
+  },
+  "addyosmani/agent-skills": {
+   "purpose": "Bộ skill kỹ thuật \"production-grade\" cho AI coding agent của Addy Osmani: nạp sẵn quy trình và chuẩn làm việc kỹ sư vào Claude Code, Codex và các agent tương tự. Dành cho dev muốn agent code theo quy chuẩn thực tế.",
+   "lang": "",
+   "sec": false
+  },
+  "libracoder/kiri": {
+   "purpose": "Container runtime nhỏ, nhanh cho macOS, Windows và Linux, thay Docker Desktop/OrbStack: chạy image Docker, dùng được docker CLI, Compose, buildx, có domain *.kiri.local kèm HTTPS, Kubernetes một node và app quản lý container. Dành cho dev muốn môi trường container local nhẹ hơn.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "debpalash/VoiceStudio": {
+   "purpose": "App mã nguồn mở thay ElevenLabs chạy hoàn toàn trên máy (desktop Electron, Docker, bản preview Android/iOS): nhân bản giọng nói, thiết kế giọng từ mô tả, lồng tiếng video, chép lời, làm sách nói, hơn 600 ngôn ngữ, có API local, MCP và CLI. Dành cho người làm nội dung, lồng tiếng, sách nói; README yêu cầu chỉ nhân bản giọng khi có sự đồng ý của chủ giọng (cấm mạo danh, lừa đảo).",
+   "lang": "",
+   "sec": false
+  },
+  "ag-ui-protocol/ag-ui": {
+   "purpose": "AG-UI: giao thức chuẩn kết nối AI agent với giao diện người dùng, để đưa agent (stream trạng thái, gọi công cụ, chờ người duyệt) vào ứng dụng frontend. Dành cho dev xây app có agent tương tác trực tiếp với người dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "dream-num/univer": {
+   "purpose": "SDK bộ office mã nguồn mở (bảng tính, tài liệu, trình chiếu) nhúng được vào sản phẩm: chỉnh sửa, tính công thức, cộng tác và xử lý file, có hỗ trợ AI agent thao tác. Dành cho dev muốn tích hợp trình soạn thảo kiểu Excel/Word vào app web.",
+   "lang": "",
+   "sec": false
+  },
+  "elementalsouls/Claude-BugHunter": {
+   "purpose": "Bộ hơn 80 skill và 15 slash command cho Claude Code phục vụ bug bounty và red-team từ bên ngoài: dò bề mặt tấn công, khai thác CVE, kiểm chứng phát hiện, tích hợp Burp MCP. Dành cho bug hunter, pentester; công cụ dual-use, README yêu cầu chỉ dùng trên tài sản của mình hoặc có uỷ quyền bằng văn bản (lưu ý README có phần hướng dẫn diễn đạt để model không chặn yêu cầu).",
+   "lang": "",
+   "sec": true
+  },
+  "Immortal-Protocols/lastbook": {
+   "purpose": "Thư viện kiến thức ngoại tuyến cho tình huống sinh tồn và tái thiết (khi mất internet), tải về để đọc offline. Dành cho người quan tâm chuẩn bị khẩn cấp, lưu trữ tri thức.",
+   "lang": "",
+   "sec": false
+  },
+  "NVIDIA/SkillEvaluator": {
+   "purpose": "Framework của NVIDIA đánh giá skill của AI agent theo nhiều tầng, có quality gate và sinh dữ liệu test tổng hợp. Dành cho team viết skill/agent muốn đo chất lượng trước khi phát hành.",
+   "lang": "",
+   "sec": false
+  },
+  "kajisho5/ffmpeg-skill": {
+   "purpose": "Trình chỉnh sửa video chạy local cho coding agent: 42 công cụ dựa trên FFmpeg (cắt, ghép, phụ đề, chuyển định dạng…) kèm MCP server. Dành cho người muốn nhờ Claude Code/Codex dựng video bằng lệnh.",
+   "lang": "",
+   "sec": false
+  },
+  "google-research/paper-orchestra": {
+   "purpose": "Framework đa agent của Google Research tự động soạn bài báo nghiên cứu AI (từ ý tưởng, thí nghiệm tới bản thảo). Dành cho nhà nghiên cứu thử nghiệm tự động hoá viết bài; kết quả cần người kiểm chứng.",
+   "lang": "",
+   "sec": false
+  },
+  "hitkeeen/blender-ai-mcp-addon": {
+   "purpose": "Addon Blender kèm MCP server: trợ lý AI và agent bên ngoài điều khiển Blender (tạo, sửa mô hình, cảnh 3D) bằng lời. Dành cho người làm 3D muốn dùng AI trong Blender.",
+   "lang": "",
+   "sec": false
+  },
+  "BaaRai/ARTEX": {
+   "purpose": "Hệ thống pentest tự động dùng nhiều agent LLM (backend Go, frontend Next.js, PostgreSQL): proxy ghi traffic, cổng duyệt thao tác công cụ, đồng bộ tài sản từ ScopeSentry, retest lỗ hổng. Dành cho pentester, team bảo mật, bug bounty; README ghi rõ chỉ dùng trên hệ thống của mình hoặc được uỷ quyền, script cài đặt và proxy MITM nên chạy trong môi trường cách ly.",
+   "lang": "Go",
+   "sec": true
+  },
+  "RoutineMiku/apkstart": {
+   "purpose": "Chạy app Android trên Windows, cài file APK bằng cách bấm đúp. Dành cho người muốn dùng app Android trên PC mà không cài trình giả lập nặng.",
+   "lang": "",
+   "sec": false
+  },
+  "NYLLON-SOFTWARE/SignuDoc": {
+   "purpose": "Nền tảng ký tài liệu điện tử mã nguồn mở, tự host được, thay thế DocuSign (không liên kết với DocuSign). Dành cho doanh nghiệp nhỏ muốn tự quản quy trình ký hợp đồng.",
+   "lang": "",
+   "sec": false
+  },
+  "getarcaneapp/arcane": {
+   "purpose": "Giao diện web hiện đại, dễ dùng để quản lý Docker (container, image, volume, network, Compose). Dành cho người tự host muốn thay Portainer.",
+   "lang": "",
+   "sec": false
+  },
+  "Tencent/LoopForge": {
+   "purpose": "Quy trình tự host cho coding agent của Tencent, có cổng duyệt của con người ở các bước quan trọng trước khi agent tiếp tục. Dành cho team muốn giao việc cho agent nhưng vẫn kiểm soát thay đổi.",
+   "lang": "",
+   "sec": false
+  },
+  "DeanChensj/jiangshan-map": {
+   "purpose": "Bản đồ lịch sử tương tác của Trung Quốc qua các triều đại, từ năm 403 TCN đến nay (tiếng Trung). Dành cho người học và yêu thích lịch sử.",
+   "lang": "",
+   "sec": false
+  },
+  "deepseek-ai/chat-demo": {
+   "purpose": "Repo demo chat của DeepSeek; mô tả chỉ ghi \"chat demo\" và không đọc được README để xác nhận tính năng, nên chưa rõ dùng cho ai.",
+   "lang": "",
+   "sec": false
+  },
+  "bannedbook/fanqiang": {
+   "purpose": "Kho hướng dẫn và gói phần mềm vượt tường lửa cho người dùng Trung Quốc (v2ray, Shadowsocks, Trojan… theo từng nền tảng, kèm tài khoản/máy chủ miễn phí). Lưu ý: có quảng cáo dịch vụ trả phí, máy chủ miễn phí không rõ nguồn có thể ghi lại lưu lượng, gói tải về nên quét mã độc.",
+   "lang": "",
+   "sec": false
+  },
+  "alibaba/open-code-review": {
+   "purpose": "Công cụ review code của Alibaba kết hợp pipeline kiểm tra xác định với LLM agent để nhận xét pull request. Dành cho team dev muốn tự động hoá review code.",
+   "lang": "",
+   "sec": false
+  },
+  "tradermonty/claude-trading-skills": {
+   "purpose": "Bộ skill Claude Code cho nhà đầu tư và trader cổ phiếu (phân tích thị trường, sàng lọc, lập kế hoạch giao dịch). Chỉ nên coi là công cụ tham khảo, không phải lời khuyên đầu tư.",
+   "lang": "",
+   "sec": false
+  },
+  "mdiri-ai/SoduWork": {
+   "purpose": "Engine tự host (MIT) cho team làm việc cùng AI agent: yêu cầu vào một kho issue chung, nhiều harness agent xử lý theo tiêu chí nghiệm thu, AI review riêng rồi người duyệt cuối. Dành cho dev, quản lý và team muốn quy trình AI có kiểm soát, truy vết được; bản beta, client gửi lưu lượng và kiểm tra cập nhật về Hub đã chọn (không tắt được).",
+   "lang": "",
+   "sec": false
+  },
+  "mvanhorn/last30days-skill": {
+   "purpose": "Agent skill nghiên cứu một chủ đề trên Reddit, X, YouTube, Hacker News, Polymarket và web trong 30 ngày gần nhất rồi viết bản tóm tắt có nguồn. Dành cho người cần nắm nhanh dư luận, xu hướng mới quanh một chủ đề.",
+   "lang": "",
+   "sec": false
+  },
+  "krisgfx9/Wireless-Device-Battery-Monitor": {
+   "purpose": "App khay hệ thống Windows hiện mức pin của các thiết bị không dây (chuột, tai nghe, tay cầm…) ngay trên taskbar. Dành cho người dùng Windows có nhiều thiết bị Bluetooth/không dây.",
+   "lang": "",
+   "sec": false
+  },
+  "erkamyaman/rust-anything": {
+   "purpose": "Viết lại dần một ứng dụng sang Rust, mỗi bước đều đối chiếu với hành vi đã ghi lại của bản gốc để chắc không sai lệch. Dành cho team muốn chuyển code cũ sang Rust có kiểm chứng.",
+   "lang": "",
+   "sec": false
+  },
+  "nexu-io/openmotion": {
+   "purpose": "Studio video AI mã nguồn mở: tái tạo một video mẫu (file hoặc link mạng xã hội) bằng footage, logo, nội dung của bạn; cảnh dựng bằng HTML, chỉnh trên timeline rồi xuất MP4, dùng agent local và API key riêng. Dành cho người làm nội dung, thương hiệu muốn làm motion video không cần thuê bao.",
+   "lang": "",
+   "sec": false
+  },
+  "obra/superpowers": {
+   "purpose": "Framework agent skill kèm phương pháp phát triển phần mềm: các skill brainstorm, lập kế hoạch, TDD, phát triển bằng sub-agent dẫn coding agent làm theo quy trình có cấu trúc; hỗ trợ Claude Code, Codex, Cursor, Gemini CLI, Copilot CLI… Dành cho dev dùng AI coding agent hằng ngày.",
+   "lang": "",
+   "sec": false
+  },
+  "ersinkoc/phonebox": {
+   "purpose": "Biến điện thoại Android cũ thành bảng điều khiển đặt trên bàn cho máy Windows, Linux, macOS. Dành cho người muốn tận dụng máy cũ làm phím tắt/màn hình phụ.",
+   "lang": "",
+   "sec": false
+  },
+  "boykopovar/AnyPS5": {
+   "purpose": "Tool (GPL-2.0) tự động port file thực thi PS5 sang định dạng native của Linux và Windows bằng relinker, không giả lập; dự án không kèm phần mềm, firmware hay khoá có bản quyền. Dành cho người nghiên cứu, bảo tồn game; người dùng tự chịu trách nhiệm có bản game hợp pháp, không liên kết với Sony.",
+   "lang": "",
+   "sec": false
+  },
+  "HKUDS/CLI-Anything": {
+   "purpose": "Dự án của HKUDS giúp phần mềm có sẵn trở thành \"agent-native\" bằng cách tạo giao diện dòng lệnh (CLI) cho chúng, để AI agent điều khiển được. Dành cho dev làm agent cần thao tác các ứng dụng không có API.",
+   "lang": "",
+   "sec": false
+  },
+  "simplexai-labs/linger": {
+   "purpose": "Workspace mã nguồn mở (Apache-2.0) cho AI agent cá nhân chạy ngay trên máy tính của bạn và làm việc cùng bạn (có bộ nhớ, nhóm agent, chủ động gợi ý việc). Dành cho người muốn trợ lý AI tự quản trên máy mình; README chưa nói rõ dùng model local hay API cloud.",
+   "lang": "",
+   "sec": false
+  },
+  "jingyaogong/minimind": {
+   "purpose": "Dự án học tập huấn luyện từ đầu một LLM nhỏ 64 triệu tham số trong khoảng hai giờ. Dành cho người muốn hiểu cách LLM được huấn luyện qua thực hành.",
+   "lang": "",
+   "sec": false
+  },
+  "XiaoYouChR/Ghost-Downloader-3": {
+   "purpose": "Trình quản lý tải xuống mã nguồn mở cho Windows, macOS, Linux và Android: HTTP, magnet/BitTorrent, FTP, M3U8, DASH, eD2k, tải video YouTube/Bilibili, kèm tiện ích trình duyệt, API tương thích aria2 và CLI. Dành cho người hay tải file, video từ nhiều nguồn.",
+   "lang": "",
+   "sec": false
+  },
+  "ItsNotRexed/Leonida": {
+   "purpose": "Dự án không chính thức, còn rất sớm: biên dịch tĩnh bản Xbox Series của GTA VI để chạy native trên Windows (Vulkan); README ghi game chưa khởi động được. Dành cho dev quan tâm reverse engineering, dịch shader; repo không kèm file game, người dùng phải tự có bản hợp pháp, cần khoảng 350 GB và script cài đặt nên xem trước khi chạy.",
+   "lang": "",
+   "sec": false
+  },
+  "firecrawl/firecrawl": {
+   "purpose": "Nền tảng thu thập dữ liệu web (crawl, scrape, chuyển trang thành dữ liệu sạch) để cung cấp cho AI agent và ứng dụng LLM. Dành cho dev xây agent hoặc RAG cần dữ liệu web.",
+   "lang": "",
+   "sec": false
+  },
+  "havenicec/google-qr-sms-helper": {
+   "purpose": "Tiện ích Chrome chuyển bước xác minh bằng mã QR của Google về lại mã SMS thông thường. Dành cho người gặp khó với bước quét QR khi đăng nhập/xác minh Google; nên cân nhắc vì can thiệp vào luồng xác thực tài khoản.",
+   "lang": "",
+   "sec": false
+  },
+  "XinaTian/MROffice": {
+   "purpose": "Bộ office mã nguồn mở gồm trình soạn tài liệu, bảng tính, trình chiếu, PDF, ghi chú viết tay và code. Dành cho người muốn bộ văn phòng miễn phí thay Microsoft Office.",
+   "lang": "",
+   "sec": false
+  },
+  "bol-van/zapret": {
+   "purpose": "Công cụ đa nền tảng vượt chặn DPI (deep packet inspection) của nhà mạng, giúp truy cập trang bị chặn mà không cần VPN. Dành cho người dùng ở nơi bị kiểm duyệt mạng; cần kiểm tra quy định pháp luật nơi mình sống.",
+   "lang": "",
+   "sec": false
+  },
+  "baidu/Unlimited-OCR": {
+   "purpose": "Hệ thống phân tích tài liệu (OCR) của Baidu, xử lý tài liệu dài trong một lượt. Dành cho dev cần trích xuất chữ, bố cục từ PDF/ảnh tài liệu nhiều trang.",
+   "lang": "",
+   "sec": false
+  },
+  "omonkeyz/xbox-emulator": {
+   "purpose": "Ghi chép tiến độ dự án chạy bản build Xbox Series X|S trên PC Windows (tiếp nối TomBox): Fortnite đã vào được sảnh nhưng chưa chơi được. Dành cho người theo dõi mảng giả lập, reverse engineering; README nói dùng bản dump hợp pháp, không trích khoá hay giải mã.",
+   "lang": "",
+   "sec": false
+  },
+  "bookwjitchieni1986/blender-ai-mcp-addon": {
+   "purpose": "Addon Blender kèm MCP server để trợ lý AI điều khiển Blender bằng lời. Trùng tên và mô tả với hitkeeen/blender-ai-mcp-addon nhưng từ tài khoản khác, nên kiểm tra nguồn gốc trước khi cài.",
+   "lang": "",
+   "sec": false
+  },
+  "EL4CTEO/fast-anything": {
+   "purpose": "Hướng dẫn đo hiệu năng (profiling) app Python, Node hoặc Ruby rồi chỉ viết lại các hàm chậm bằng code nhanh hơn. Dành cho dev muốn tăng tốc app mà không viết lại toàn bộ.",
+   "lang": "",
+   "sec": false
+  },
+  "jxy333967/jianxunyun": {
+   "purpose": "Không phải phần mềm: README tiếng Trung quảng cáo dịch vụ VPN trả phí 简讯云 với nhiều tên miền đăng nhập hay thay đổi. Cảnh báo: không có thông tin công ty, giá hay chính sách riêng tư, số sao có vẻ bị thổi phồng; không nên nhập thông tin tài khoản.",
+   "lang": "",
+   "sec": false
+  },
+  "diggerhq/opencomputer": {
+   "purpose": "Phương án mã nguồn mở thay cho Devin (AI kỹ sư phần mềm tự động), quảng cáo là nhanh hơn. Dành cho dev muốn tự host agent làm việc lập trình.",
+   "lang": "",
+   "sec": false
+  },
+  "Augani/openreel-video": {
+   "purpose": "Trình dựng video mã nguồn mở chạy trên trình duyệt, định vị là phương án thay CapCut. Dành cho người làm video không muốn cài phần mềm nặng.",
+   "lang": "",
+   "sec": false
+  },
+  "a2ui-project/a2ui": {
+   "purpose": "Framework generative UI: agent stream dữ liệu bố cục, ứng dụng hiển thị bằng component native của mình. Dành cho dev xây app để agent tự tạo giao diện an toàn.",
+   "lang": "",
+   "sec": false
+  },
+  "swamimalode07/rare-ui": {
+   "purpose": "Bộ component và hiệu ứng UI miễn phí, mã nguồn mở. Dành cho web dev cần giao diện đẹp dùng ngay.",
+   "lang": "",
+   "sec": false
+  },
+  "atuizz/posewear": {
+   "purpose": "Thư viện tham khảo tư thế, trang phục, chân dung kèm prompt song ngữ và thử đồ bằng AI ngay trên trình duyệt. Dành cho người vẽ, chụp ảnh hoặc tạo ảnh AI.",
+   "lang": "",
+   "sec": false
+  },
+  "WhiteTowerAI/ohmygame": {
+   "purpose": "Studio mã nguồn mở để làm game bằng AI. Dành cho người muốn tạo game nhanh mà không cần nhiều kỹ năng lập trình.",
+   "lang": "",
+   "sec": false
+  },
+  "truelockmc/streambert": {
+   "purpose": "App desktop Electron để xem và tải phim, TV, anime, không quảng cáo hay theo dõi. Lưu ý: nguồn nội dung nhiều khả năng không có bản quyền, có rủi ro pháp lý.",
+   "lang": "",
+   "sec": false
+  },
+  "deeplethe/sandstorm": {
+   "purpose": "Chạy nhiều sandbox cho AI agent trên máy cấu hình thấp, chi phí rẻ. Dành cho team cần môi trường cô lập số lượng lớn cho agent.",
+   "lang": "",
+   "sec": false
+  },
+  "R0Y00/Xbox2Windows": {
+   "purpose": "Nghiên cứu biên dịch tĩnh phần mềm Xbox Series X|S sang Windows x64, lấy GTA VI làm trường hợp nghiên cứu; hiện chỉ là các thử nghiệm (phụ thuộc, bộ nhớ, shader D3D12), chưa chạy được game. Dành cho lập trình viên đồ hoạ và người test phần cứng; không kèm file game.",
+   "lang": "",
+   "sec": false
+  },
+  "ShinMegamiBoson/lookatmyquant": {
+   "purpose": "Trình biên dịch lượng tử hoá (quantization) model, tự nhận cho sai lệch KL thấp hơn Q4_K_M ở cùng dung lượng file. Dành cho người chạy LLM local muốn model nhỏ mà ít giảm chất lượng; kết quả chưa được kiểm chứng độc lập.",
+   "lang": "",
+   "sec": false
+  },
+  "AFK-surf/xnulinux": {
+   "purpose": "Chạy kernel XNU của macOS như một module nạp vào kernel Linux arm64 không sửa đổi, để chạy userspace macOS (đã boot tới desktop macOS 27) trên Linux mà không cần hypervisor. Dành cho dev kernel, nhà nghiên cứu dùng Apple Silicon; cần tự có bản cài macOS, phải vá AMFI và nới SIP, GPU tắt mặc định vì có thể treo máy.",
+   "lang": "",
+   "sec": false
+  },
+  "pierridotite/mobile-agent-testers": {
+   "purpose": "Chạy song song nhiều \"tester AI\" (Claude Code agent, mỗi agent một máy ảo iOS/Android) trên GitHub Actions: đóng vai người dùng mới, dùng thử app và viết báo cáo lỗi kèm ảnh chụp. Dành cho dev mobile và QA muốn test khám phá tự động; \"miễn phí\" chỉ là runner, vẫn tốn quota model, app nguồn đóng nên chạy trong repo private.",
+   "lang": "",
+   "sec": false
+  },
+  "lixiaoxiao9888-create/manju-laoli-skill": {
+   "purpose": "Bộ skill tiếng Trung cho sản xuất phim ngắn/truyện tranh động bằng AI: từ kịch bản, phân cảnh, tài sản tới prompt tạo video theo đoạn, kèm công cụ chuyển storyboard sang hệ tham chiếu không gian cho model video. Dành cho người làm phim ngắn AI; bản thử nghiệm, tổng hợp từ nhiều nguồn, không dùng thương mại.",
+   "lang": "",
+   "sec": false
+  },
+  "erkamyaman/safe-anything": {
+   "purpose": "Trình quét lỗ hổng dòng lệnh viết bằng Rust: tìm injection/XSS, lộ secret, cấu hình mobile/cloud rủi ro, dependency có CVE và cấu hình AI agent không an toàn (72 rule gắn CWE/OWASP), chạy được dạng MCP server, pre-commit hoặc CI. Dành cho dev và DevSecOps; chỉ so khớp mẫu, không truy luồng dữ liệu nên quét sạch không có nghĩa là an toàn.",
+   "lang": "Rust",
+   "sec": true
+  },
+  "os6/nospeaker": {
+   "purpose": "Biến motor rung haptic của trackpad MacBook thành loa: đọc giọng nói hoặc phát âm thử qua trackpad dù máy đang tắt tiếng. Dự án vui cho người thích vọc phần cứng Mac; dùng framework riêng tư của Apple nên có thể hỏng sau khi cập nhật macOS.",
+   "lang": "Swift",
+   "sec": false
+  },
+  "xerj-org/xerj": {
+   "purpose": "Search engine chạy local kiêm MCP server cho AI agent, một file binary Rust: đánh chỉ mục code, tài liệu, log, CSV, PDF, tìm kiếm BM25/vector/hybrid, API tương thích Elasticsearch, có bộ nhớ cho agent. Dành cho dev dùng coding agent và team muốn thay Elasticsearch nhẹ hơn; lưu ý cờ --insecure tắt TLS và xác thực.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "zhouxiaoka/autoclip": {
+   "purpose": "Tool desktop mã nguồn mở cắt video dài (podcast, phỏng vấn, khoá học) thành clip ngắn bằng AI, kèm ảnh bìa, tiêu đề, hashtag cho Douyin, TikTok, Reels, Shorts, Bilibili; có CLI và MCP server. Dành cho người làm nội dung; dùng cloud thì phải trả phí nhà cung cấp và gửi âm thanh/phụ đề lên đó.",
+   "lang": "",
+   "sec": false
+  },
+  "Hut-hzf/ung220z-tool": {
+   "purpose": "Script Python lấy lại thông tin đăng nhập (tài khoản admin web, mật khẩu Telnet/root, PPPoE, WiFi) từ modem quang UNG220Z của nhà mạng Trung Quốc qua Telnet. Dành cho chủ thiết bị quên mật khẩu hoặc kiểm tra bảo mật máy của mình; README nêu dùng trên thiết bị người khác khi chưa được phép là vi phạm pháp luật.",
+   "lang": "Python",
+   "sec": true
+  },
+  "trina-app/trina-ax": {
+   "purpose": "Workspace AI tự host cho doanh nghiệp: gom file công ty, skill và Claude Code/Codex vào một giao diện web, kiểm tra quyền thư mục của từng người trước khi AI đọc file, có MCP và tác vụ định kỳ. Dành cho team có IT tự vận hành; dữ liệu vẫn gửi tới nhà cung cấp AI, người vận hành server đọc được file và chat, chia sẻ subscription có thể trái điều khoản Anthropic/OpenAI.",
+   "lang": "",
+   "sec": false
+  },
+  "ivall/xcl": {
+   "purpose": "Lớp tương thích kiểu Wine/Proton cho Windows: chạy trực tiếp mã x64 của game Xbox Series X|S (GDK), thay thư viện hệ thống của console và dịch shader sang DXIL. Dành cho dev, người nghiên cứu giả lập; chưa game nào hiện được khung hình đầu tiên, người dùng phải tự có file game chưa mã hoá, dự án không giải mã DRM.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "Marvisak/VIctory": {
+   "purpose": "Dự án thử nghiệm chạy bản Xbox Series X|S của GTA VI natively trên Windows từ file game người dùng tự cung cấp; hiện vào được menu và tải thế giới nhưng render lỗi, chưa chơi được. Dành cho dev và người thử nghiệm; README cảnh báo có thể làm treo GPU, Windows phải reset driver.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "4lwayz/portwatch-vi": {
+   "purpose": "Trang web tĩnh trả lời \"GTA VI đã chạy được trên PC chưa?\": theo dõi và chấm điểm các dự án cộng đồng biên dịch lại, giả lập hoặc port bản Xbox bị rò rỉ của GTA VI, bot cập nhật 3 giờ/lần. Dành cho người theo dõi tiến độ; không chứa hay liên kết file game, khoá.",
+   "lang": "",
+   "sec": false
+  },
+  "shirudo-dev/shirudo": {
+   "purpose": "Nền tảng bảo mật Linux dựa trên BPF: chỉ cho nạp chương trình BPF đã ký, giám sát thực thi tiến trình, mạng và thay đổi đặc quyền, chặn đường khai thác bằng micropatch đã ký (upatch) cho kernel và ứng dụng Java, áp chính sách cho container, Pod và LLM agent. Dành cho team vận hành, security engineer; bản pre-release, cần kernel đã vá và TPM 2.0.",
+   "lang": "",
+   "sec": true
+  },
+  "ksjhk/api": {
+   "purpose": "Tài liệu và ví dụ gọi API (PHP, Python, Node.js, curl) của một nền tảng bán thẻ quà tặng/voucher hơn 200 thương hiệu, dành cho dev muốn tích hợp bán thẻ. Tóm tắt chỉ dựa trên mô tả repo (không đọc được README do bị giới hạn truy cập), nên kiểm tra nền tảng trước khi dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "anthropics/formal-math": {
+   "purpose": "Repo của Anthropic chứa các chứng minh toán đã được máy kiểm chứng bằng Lean 4 + Mathlib (không điểm hàm zeta Riemann, thuật toán 3SUM/APSP, và một kết quả README nói bác bỏ giả thuyết ETH), theo chuẩn registry Palomar. Dành cho nhà nghiên cứu toán hình thức và người dùng Lean.",
+   "lang": "Lean 4",
+   "sec": false
+  },
+  "deterministic-machines/deslop-please": {
+   "purpose": "Linter có chủ kiến bắt lỗi cấu trúc code (phụ thuộc vòng giữa module, rò rỉ trường nội bộ, module nông interface rộng) theo triết lý A Philosophy of Software Design, kèm đoạn hướng dẫn cho AGENTS.md để coding agent tự sửa theo hướng thiết kế. Dành cho dev muốn giữ code sạch khi làm với AI agent.",
+   "lang": "",
+   "sec": false
+  },
+  "Developing-Gamer/agent-sim": {
+   "purpose": "Chạy simulator iOS của Apple trên Linux x86-64 để AI agent và dev test app iOS không cần Mac: cài .ipa/.app, đọc màn hình dạng văn bản, chạm, gõ, cuộn, có CLI và MCP server, chạy nhiều máy song song. Bản sớm; không chạy được app tải từ App Store (FairPlay), runtime tải trực tiếp từ Apple.",
+   "lang": "",
+   "sec": false
+  },
+  "wquguru/cicada": {
+   "purpose": "App macOS (Apple silicon, macOS 26+) hiện phụ đề thời gian thực, dịch đồng thời và soạn biên bản họp bằng AI cho mọi cuộc họp hoặc livestream; nhận dạng giọng chạy trên máy, chỉ văn bản (và giọng khi dùng dịch giọng nói) gửi tới API Ling trả phí. Dành cho người họp hoặc xem nội dung tiếng nước ngoài.",
+   "lang": "",
+   "sec": false
+  },
+  "kunkundi/crossdesk": {
+   "purpose": "Phần mềm điều khiển máy tính từ xa nhẹ, mã nguồn mở (GPL-3.0) cho Windows, macOS, Linux, điều khiển được từ trình duyệt hoặc iPhone/iPad: xem màn hình, truyền file, đồng bộ clipboard, kết nối P2P hoặc qua TURN, tự host server được. Dành cho người muốn thay TeamViewer/AnyDesk.",
+   "lang": "",
+   "sec": false
+  },
+  "LadybirdBrowser/ladybird": {
+   "purpose": "Trình duyệt web độc lập, tự xây engine riêng thay vì dựa trên Chromium, WebKit hay Gecko. Dành cho người quan tâm trình duyệt mã nguồn mở và dev muốn đóng góp; chưa phải bản dùng hằng ngày.",
+   "lang": "",
+   "sec": false
+  },
+  "zed-industries/gpui": {
+   "purpose": "GPUI: framework UI tăng tốc GPU cho Rust của nhóm Zed (dùng để xây editor Zed), tách thành repo riêng. Dành cho dev Rust làm app desktop hiệu năng cao.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "google-gemini/gemini-api-cli": {
+   "purpose": "CLI thử nghiệm của Google để gọi Gemini API từ dòng lệnh. Dành cho dev muốn thử model Gemini hoặc viết script mà không cần dùng SDK.",
+   "lang": "",
+   "sec": false
+  },
+  "nickrunning/wechat-selkies": {
+   "purpose": "Chạy WeChat/QQ/Telegram bản Linux trong container và dùng qua trình duyệt (dựa trên Selkies), hỗ trợ gõ tiếng Trung. Dành cho người muốn dùng WeChat trên server, NAS hoặc máy không cài được app.",
+   "lang": "",
+   "sec": false
+  },
+  "wzyn20051216/solidworks-automation-skill": {
+   "purpose": "Bộ AI skill kèm MCP server để agent tự động hoá phần mềm CAD desktop SolidWorks (tạo, sửa mô hình bằng lệnh). Dành cho kỹ sư cơ khí dùng SolidWorks muốn làm việc với AI.",
+   "lang": "",
+   "sec": false
+  },
+  "alirezadir/AIMLInterviews": {
+   "purpose": "Tài liệu ôn phỏng vấn vị trí kỹ sư AI/ML: GenAI, Agentic AI, Multimodal AI và Physical AI. Dành cho người chuẩn bị phỏng vấn ngành AI.",
+   "lang": "",
+   "sec": false
+  },
+  "Zettrox/ztrx": {
+   "purpose": "Tool Windows chạy bản build Xbox Series của GTA VI trực tiếp trên PC có card NVIDIA (dựa trên VIctory); người dùng tự cung cấp file game. Rất thử nghiệm: đã qua phần mở đầu nhưng chỉ 1–3 fps, lỗi hình ảnh; ít người kiểm tra mã nên cân nhắc trước khi chạy.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "crhywun/g1-acq": {
+   "purpose": "Module Shadowrocket cho iOS: chặn và sửa phản hồi HTTPS của trang Google One để App Store mở gói 20TB/30TB với mã gói khuyến mãi giá rẻ hơn. Cảnh báo: thao túng giá mua và can thiệp lưu lượng Google (MITM), nhiều khả năng vi phạm điều khoản của Google và Apple; không nên dùng.",
+   "lang": "",
+   "sec": false
+  },
+  "openai/math": {
+   "purpose": "Kho dữ liệu nghiên cứu của OpenAI: 721 bản thảo toán học do một model nội bộ tạo ra khi thử trên các bài toán mở, khoảng 42% kết quả chính đã được hình thức hoá bằng Lean. Dành cho nhà toán học và người làm kiểm chứng hình thức; phần chưa hình thức hoá có thể còn sai.",
+   "lang": "",
+   "sec": false
+  },
+  "anhao/ai-pose-gallery-zh": {
+   "purpose": "Thư viện tham khảo tư thế cho tạo ảnh AI bằng tiếng Trung, khoảng 1.400 bộ, dạng web tĩnh không phụ thuộc. Dành cho người vẽ hoặc viết prompt tạo ảnh.",
+   "lang": "",
+   "sec": false
+  },
+  "antigravity-cn-community/Antigravity-Chinese-Localization": {
+   "purpose": "Bản dịch tiếng Trung cài một chạm cho IDE Antigravity của Google. Dành cho người dùng Antigravity đọc tiếng Trung.",
+   "lang": "",
+   "sec": false
+  },
+  "seanhowarthdev/Roam-Control": {
+   "purpose": "App iPhone mã nguồn mở (sideload) đổi vị trí GPS mà máy báo cho các app: điểm cố định, tuyến đi bộ, khôi phục vị trí thật. Dành cho dev và QA test tính năng theo vị trí; ảnh hưởng mọi app trên máy, README cấm dùng để lừa người khác hay lách quy định dịch vụ.",
+   "lang": "Swift",
+   "sec": false
+  },
+  "Smart-Paocai/VioletToolBox": {
+   "purpose": "Hộp công cụ Windows (tiếng Trung) khoảng 110 chức năng cho máy Android: ADB/Fastboot, chiếu màn hình, đọc/ghi phân vùng, flash EDL 9008, patch boot, tải ROM. Dành cho người vọc máy và thợ sửa; nhiều thao tác có thể làm brick máy hoặc mất dữ liệu, bản build sẵn chưa được kiểm chứng.",
+   "lang": "C#",
+   "sec": false
+  },
+  "qianyiai/kurocat": {
+   "purpose": "Thú cưng ảo cho Windows: một chú mèo đen nền trong suốt phản ứng khi bạn gõ phím và dùng chuột (Tauri v2). Dành cho người thích trang trí màn hình.",
+   "lang": "",
+   "sec": false
+  },
+  "cathrynlavery/diagram-design": {
+   "purpose": "Skill vẽ sơ đồ phong cách biên tập cho nhiều coding agent: 45 loại sơ đồ, xuất HTML và SVG độc lập. Dành cho người cần sơ đồ đẹp cho tài liệu, bài viết.",
+   "lang": "",
+   "sec": false
+  },
+  "ubiquitarianism/leonida": {
+   "purpose": "Bản tiếp nối dự án Leonida (ItsNotRexed) sau khi tác giả gốc rời đi: biên dịch tĩnh bản Xbox Series của GTA VI để chạy native trên Windows (Vulkan). Game chưa khởi động được; cần bản game hợp pháp của mình và khoảng 30–400 GB trống.",
+   "lang": "",
+   "sec": false
+  },
+  "RMvdesi/obsidian-prism": {
+   "purpose": "Bộ tuỳ biến giao diện không chính thức (GPL-3.0) cho Google Antigravity: theme, đồng hồ đo mức dùng ngữ cảnh, thanh chỉnh reasoning effort, thú cưng pixel, dịch phần suy nghĩ. Dành cho người dùng Antigravity; bản cài chưa ký, dùng cổng remote-debugging local và sửa shortcut khởi động app.",
+   "lang": "",
+   "sec": false
+  },
+  "jub0t/Concat": {
+   "purpose": "Trình dựng video miễn phí, mã nguồn mở, chạy local trên nhiều nền tảng, điều khiển bằng script qua JSON-RPC và MCP (để AI agent dựng video). Bản beta; dành cho người làm video muốn tự động hoá khâu dựng.",
+   "lang": "",
+   "sec": false
+  },
+  "alesha-pro/llm.asm": {
+   "purpose": "Dự án viết hoàn toàn bằng hợp ngữ x86-64: chạy suy luận Qwen3-0.6B, một hệ điều hành boot được và trình huấn luyện Mini-GPT. Dành cho người thích lập trình hệ thống cấp thấp, muốn hiểu LLM từ tầng máy.",
+   "lang": "Assembly",
+   "sec": false
+  },
+  "lsernau/grh-lean": {
+   "purpose": "Bản hình thức hoá bằng Lean 4 (Mathlib) tự nhận chứng minh Giả thuyết Riemann và Giả thuyết Riemann tổng quát cho hàm L Dirichlet, dựa trên chứng minh của Levent Alpöge. Lưu ý: chỉ mới qua kiểm tra máy, README ghi chưa nhà toán học nào đọc hết, không có bài báo đi kèm; dành cho người quan tâm toán hình thức.",
+   "lang": "Lean",
+   "sec": false
+  },
+  "opensetlabs/openset-llm": {
+   "purpose": "Chạy suy luận LLM local chỉ bằng CPU thông thường, kèm server tương thích API OpenAI. Dành cho người muốn chạy model trên máy không có GPU.",
+   "lang": "",
+   "sec": false
+  },
+  "WhiteBr1ck/agy-powertools": {
+   "purpose": "Plugin cho Antigravity 2.0: thêm bản địa hoá, bố cục gọn, theo dõi ngữ cảnh và cache, rẽ nhánh phiên làm việc, bảng thống kê mức dùng. Dành cho người dùng Antigravity hằng ngày.",
+   "lang": "",
+   "sec": false
+  },
+  "avatarmanz/VIctory-7900XTX": {
+   "purpose": "Bản fork của Marvisak/VIctory (lớp tương thích chạy bản Xbox Series của GTA VI trên Windows), tối ưu cho card AMD RX 7900 XTX. Dành cho người có PC cấu hình cao và tự có bản game; không kèm file game, khuyến nghị 64 GB RAM, chưa đạt 30 fps ở nhiều cảnh, còn lỗi nhấp nháy.",
+   "lang": "Rust",
+   "sec": false
+  },
+  "superdesigndev/treg": {
+   "purpose": "Registry và proxy tự host được (\"OpenRouter cho công cụ của agent\"): agent gọi nhiều API, CLI, skill bên thứ ba qua một URL và một token, khoá của nhà cung cấp được chèn phía server. Dành cho team chạy agent; lưu ý tập trung toàn bộ API key/OAuth token của team vào một chỗ, và có công cụ tra email/số điện thoại cá nhân dễ bị lạm dụng.",
+   "lang": "",
+   "sec": false
+  },
+  "magnitudedev/magnitude": {
+   "purpose": "Runtime mã nguồn mở chạy model open-weight trên máy, tự tinh chỉnh kernel theo từng model và phần cứng (Apple Silicon, NVIDIA, AMD, Intel, hoặc chỉ CPU), tự nhận nhanh hơn Ollama hơn 2 lần. Dành cho người muốn chạy LLM local nhanh, riêng tư.",
+   "lang": "",
+   "sec": false
+  },
+  "VUILabsAI/Luna-Translator": {
+   "purpose": "Dịch giọng nói sang giọng nói theo thời gian thực, tự host, kèm phụ đề trực tiếp. Dành cho người cần phiên dịch trong họp, livestream mà không gửi âm thanh cho dịch vụ bên ngoài.",
+   "lang": "",
+   "sec": false
+  },
+  "perixtar/Tech-OA-Interview-Questions": {
+   "purpose": "Bộ sưu tập đề online assessment và câu hỏi phỏng vấn của các công ty công nghệ, cập nhật hằng ngày. Dành cho người đang chuẩn bị phỏng vấn kỹ sư phần mềm.",
+   "lang": "",
+   "sec": false
+  },
+  "Open-Dev-Society/OpenStock": {
+   "purpose": "Nền tảng theo dõi cổ phiếu miễn phí, mã nguồn mở: giá thời gian thực, cảnh báo giá và thông tin doanh nghiệp. Dành cho nhà đầu tư cá nhân; chỉ là công cụ tham khảo.",
+   "lang": "",
+   "sec": false
+  }
+ },
+ "months": [
+  {
+   "month": "2026-10",
+   "items": [
+    {
+     "ts": 1,
+     "repo": "deepseek-ai/dsh-superagent-prototype",
+     "stars": 15900,
+     "forks": 1400
+    },
+    {
+     "ts": 2,
+     "repo": "vercel-labs/agent-desktop",
+     "stars": 9700,
+     "forks": 627
+    },
+    {
+     "ts": 3,
+     "repo": "storytold/craft-anything",
+     "stars": 9400,
+     "forks": 1000
+    },
+    {
+     "ts": 4,
+     "repo": "pingdotgg/t3code",
+     "stars": 9900,
+     "forks": 538
+    },
+    {
+     "ts": 5,
+     "repo": "morluto/rea",
+     "stars": 13600,
+     "forks": 2800
+    },
+    {
+     "ts": 6,
+     "repo": "l0ng-ai/openidea",
+     "stars": 4100,
+     "forks": 253
+    },
+    {
+     "ts": 7,
+     "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+     "stars": 4600,
+     "forks": 119
+    },
+    {
+     "ts": 8,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 5100,
+     "forks": 155
+    },
+    {
+     "ts": 9,
+     "repo": "NVIDIA/auto-ontology",
+     "stars": 3000,
+     "forks": 45
+    },
+    {
+     "ts": 10,
+     "repo": "heydamir/unslop",
+     "stars": 4600,
+     "forks": 181
+    },
+    {
+     "ts": 11,
+     "repo": "BryceYuuu/RUN",
+     "stars": 2600,
+     "forks": 128
+    },
+    {
+     "ts": 12,
+     "repo": "patch-gg/pixelfx",
+     "stars": 3100,
+     "forks": 361
+    },
+    {
+     "ts": 13,
+     "repo": "wangzan101/Mika",
+     "stars": 3700,
+     "forks": 704
+    },
+    {
+     "ts": 14,
+     "repo": "modelflare-ai/AnyModelBot",
+     "stars": 2300,
+     "forks": 19
+    },
+    {
+     "ts": 15,
+     "repo": "D4Vinci/Scrapling",
+     "stars": 4800,
+     "forks": 518
+    },
+    {
+     "ts": 16,
+     "repo": "anomalyco/hex",
+     "stars": 2900,
+     "forks": 145
+    },
+    {
+     "ts": 17,
+     "repo": "OpenSelena/omniget",
+     "stars": 1900,
+     "forks": 1
+    },
+    {
+     "ts": 18,
+     "repo": "haydenschmitty/floorplan",
+     "stars": 1900,
+     "forks": 112
+    },
+    {
+     "ts": 19,
+     "repo": "hoochanlon/fq-book",
+     "stars": 1800,
+     "forks": 205
+    },
+    {
+     "ts": 20,
+     "repo": "thtbee/nectarlink",
+     "stars": 1700,
+     "forks": 122
+    },
+    {
+     "ts": 21,
+     "repo": "Donchitos/Claude-Code-Game-Studios",
+     "stars": 4000,
+     "forks": 348
+    },
+    {
+     "ts": 22,
+     "repo": "patchy631/ai-engineering-hub",
+     "stars": 2100,
+     "forks": 177
+    },
+    {
+     "ts": 23,
+     "repo": "benjitaylor/skills",
+     "stars": 1700,
+     "forks": 73
+    },
+    {
+     "ts": 24,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 5700,
+     "forks": 97
+    },
+    {
+     "ts": 25,
+     "repo": "thedotmack/claude-mem",
+     "stars": 4600,
+     "forks": 304
+    }
+   ]
+  }
+ ],
+ "days": [
+  {
+   "date": "2026-11-04",
+   "week": "2026-44",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "storytold/craft-anything",
+     "stars": 8900,
+     "forks": 864
+    },
+    {
+     "ts": 2,
+     "repo": "deepseek-ai/dsh-superagent-prototype",
+     "stars": 11000,
+     "forks": 912
+    },
+    {
+     "ts": 3,
+     "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+     "stars": 4600,
+     "forks": 116
+    },
+    {
+     "ts": 4,
+     "repo": "vercel-labs/agent-desktop",
+     "stars": 7200,
+     "forks": 431
+    },
+    {
+     "ts": 5,
+     "repo": "pingdotgg/t3code",
+     "stars": 7500,
+     "forks": 382
+    },
+    {
+     "ts": 6,
+     "repo": "morluto/rea",
+     "stars": 10400,
+     "forks": 2000
+    },
+    {
+     "ts": 7,
+     "repo": "NVIDIA/auto-ontology",
+     "stars": 2900,
+     "forks": 38
+    },
+    {
+     "ts": 8,
+     "repo": "D4Vinci/Scrapling",
+     "stars": 3900,
+     "forks": 331
+    },
+    {
+     "ts": 9,
+     "repo": "BryceYuuu/RUN",
+     "stars": 2300,
+     "forks": 116
+    },
+    {
+     "ts": 10,
+     "repo": "modelflare-ai/AnyModelBot",
+     "stars": 2000,
+     "forks": 15
+    },
+    {
+     "ts": 11,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 4100,
+     "forks": 93
+    },
+    {
+     "ts": 12,
+     "repo": "OpenSelena/omniget",
+     "stars": 1900,
+     "forks": 1
+    },
+    {
+     "ts": 13,
+     "repo": "floci-io/floci",
+     "stars": 1700,
+     "forks": 167
+    },
+    {
+     "ts": 14,
+     "repo": "Verlintas/NOIR",
+     "stars": 1600,
+     "forks": 96
+    },
+    {
+     "ts": 15,
+     "repo": "edenfunf/reelmimic",
+     "stars": 1500,
+     "forks": 4
+    },
+    {
+     "ts": 16,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 4300,
+     "forks": 51
+    },
+    {
+     "ts": 17,
+     "repo": "deepseek-ai/deepseek-harness",
+     "stars": 3600,
+     "forks": 601
+    },
+    {
+     "ts": 18,
+     "repo": "thtbee/nectarlink",
+     "stars": 1600,
+     "forks": 114
+    },
+    {
+     "ts": 19,
+     "repo": "caru-ini/stack-diagram",
+     "stars": 1300,
+     "forks": 50
+    },
+    {
+     "ts": 20,
+     "repo": "heydamir/unslop",
+     "stars": 3200,
+     "forks": 110
+    },
+    {
+     "ts": 21,
+     "repo": "thedotmack/claude-mem",
+     "stars": 3200,
+     "forks": 200
+    },
+    {
+     "ts": 22,
+     "repo": "mromidev/claude-animated-shorts",
+     "stars": 1200,
+     "forks": 159
+    },
+    {
+     "ts": 23,
+     "repo": "Donchitos/Claude-Code-Game-Studios",
+     "stars": 2900,
+     "forks": 215
+    },
+    {
+     "ts": 24,
+     "repo": "Thysrael/Horizon",
+     "stars": 1200,
+     "forks": 130
+    },
+    {
+     "ts": 25,
+     "repo": "Usagi-org/ai-goofish-monitor",
+     "stars": 1400,
+     "forks": 97
+    }
+   ],
+   "marcko": {
+    "ok": false,
+    "issue": "https://github.com/marc-ko/daily-trending-repo/issues/599",
+    "note": "GitHub trả lỗi khi tải issue #599.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-05",
+   "week": "2026-45",
+   "summary": "Top tuần 45 vẫn do craft-anything, dsh-superagent-prototype và agent-desktop dẫn đầu; NVIDIA/auto-ontology lên hạng 4, hệ DeepSeek Harness (dsh) tiếp tục chiếm nhiều suất. Repo mới vào top tuần: max-sixty/worktrunk (quản lý Git worktree cho nhiều agent song song). Security: cloudflare/security-audit-skill mới vào top ngày; morluto/rea và Verlintas/NOIR vẫn giữ chỗ ở top tuần. (Lần chạy lại: trang chủ trendshift không trả danh sách ngày, giữ top ngày đã thu sáng nay.)",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "storytold/craft-anything",
+     "stars": 12800,
+     "forks": 1600
+    },
+    {
+     "ts": 2,
+     "repo": "deepseek-ai/dsh-superagent-prototype",
+     "stars": 12000,
+     "forks": 1300
+    },
+    {
+     "ts": 3,
+     "repo": "vercel-labs/agent-desktop",
+     "stars": 9300,
+     "forks": 592
+    },
+    {
+     "ts": 4,
+     "repo": "NVIDIA/auto-ontology",
+     "stars": 5600,
+     "forks": 409
+    },
+    {
+     "ts": 5,
+     "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+     "stars": 5600,
+     "forks": 207
+    },
+    {
+     "ts": 6,
+     "repo": "pingdotgg/t3code",
+     "stars": 9400,
+     "forks": 600
+    },
+    {
+     "ts": 7,
+     "repo": "morluto/rea",
+     "stars": 14000,
+     "forks": 2800
+    },
+    {
+     "ts": 8,
+     "repo": "D4Vinci/Scrapling",
+     "stars": 5500,
+     "forks": 498
+    },
+    {
+     "ts": 9,
+     "repo": "OpenSelena/omniget",
+     "stars": 3500,
+     "forks": 423
+    },
+    {
+     "ts": 10,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 6100,
+     "forks": 195
+    },
+    {
+     "ts": 11,
+     "repo": "BryceYuuu/RUN",
+     "stars": 2700,
+     "forks": 191
+    },
+    {
+     "ts": 12,
+     "repo": "floci-io/floci",
+     "stars": 2400,
+     "forks": 230
+    },
+    {
+     "ts": 13,
+     "repo": "modelflare-ai/AnyModelBot",
+     "stars": 2300,
+     "forks": 23
+    },
+    {
+     "ts": 14,
+     "repo": "deepseek-ai/deepseek-harness",
+     "stars": 5000,
+     "forks": 797
+    },
+    {
+     "ts": 15,
+     "repo": "mattpocock/skills",
+     "stars": 4800,
+     "forks": 308
+    },
+    {
+     "ts": 16,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 6000,
+     "forks": 138
+    },
+    {
+     "ts": 17,
+     "repo": "Verlintas/NOIR",
+     "stars": 2100,
+     "forks": 137
+    },
+    {
+     "ts": 18,
+     "repo": "heydamir/unslop",
+     "stars": 4300,
+     "forks": 169
+    },
+    {
+     "ts": 19,
+     "repo": "thtbee/nectarlink",
+     "stars": 1800,
+     "forks": 182
+    },
+    {
+     "ts": 20,
+     "repo": "Thysrael/Horizon",
+     "stars": 1700,
+     "forks": 161
+    },
+    {
+     "ts": 21,
+     "repo": "thedotmack/claude-mem",
+     "stars": 4100,
+     "forks": 263
+    },
+    {
+     "ts": 22,
+     "repo": "l0ng-ai/openidea",
+     "stars": 3100,
+     "forks": 283
+    },
+    {
+     "ts": 23,
+     "repo": "benjitaylor/skills",
+     "stars": 1500,
+     "forks": 102
+    },
+    {
+     "ts": 24,
+     "repo": "wangzan101/Mika",
+     "stars": 3100,
+     "forks": 677
+    },
+    {
+     "ts": 25,
+     "repo": "max-sixty/worktrunk",
+     "stars": 1500,
+     "forks": 70
+    }
+   ],
+   "daily": {
+    "ok": true,
+    "items": [
+     {
+      "ts": 1,
+      "repo": "worldonlyu/Google_AI_Pro_2Year_ZeroCost_Auto",
+      "score": 121
+     },
+     {
+      "ts": 2,
+      "repo": "storytold/craft-anything",
+      "score": 251
+     },
+     {
+      "ts": 3,
+      "repo": "agentclientprotocol/codex-acp",
+      "score": 51
+     },
+     {
+      "ts": 4,
+      "repo": "NVIDIA/auto-ontology",
+      "score": 171
+     },
+     {
+      "ts": 5,
+      "repo": "OpenSelena/omniget",
+      "score": 128
+     },
+     {
+      "ts": 6,
+      "repo": "s1dashu/quiet-md",
+      "score": 76
+     },
+     {
+      "ts": 7,
+      "repo": "JuneYaooo/rea-video",
+      "score": 83
+     },
+     {
+      "ts": 8,
+      "repo": "Minireel/HGhub",
+      "score": 61
+     },
+     {
+      "ts": 9,
+      "repo": "ccch1mneyyy/dsh-Go",
+      "score": 132
+     },
+     {
+      "ts": 10,
+      "repo": "KKKKhazix/agent-autoloop",
+      "score": 81
+     },
+     {
+      "ts": 11,
+      "repo": "zortos293/Lichii",
+      "score": 57
+     },
+     {
+      "ts": 12,
+      "repo": "vercel-labs/agent-desktop",
+      "score": 134
+     },
+     {
+      "ts": 13,
+      "repo": "D4Vinci/Scrapling",
+      "score": 80
+     },
+     {
+      "ts": 14,
+      "repo": "cloudflare/security-audit-skill",
+      "score": 117
+     },
+     {
+      "ts": 15,
+      "repo": "govijr/terminal-mac",
+      "score": 57
+     },
+     {
+      "ts": 16,
+      "repo": "pingdotgg/t3code",
+      "score": 105
+     },
+     {
+      "ts": 17,
+      "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+      "score": 61
+     },
+     {
+      "ts": 18,
+      "repo": "mattpocock/skills",
+      "score": 62
+     },
+     {
+      "ts": 19,
+      "repo": "deepseek-ai/deepseek-harness",
+      "score": 61
+     },
+     {
+      "ts": 20,
+      "repo": "floci-io/floci",
+      "score": 55
+     },
+     {
+      "ts": 21,
+      "repo": "gauge-sh/gauge-cli",
+      "score": 16
+     },
+     {
+      "ts": 22,
+      "repo": "bicho-fyi/bicho",
+      "score": 16
+     },
+     {
+      "ts": 23,
+      "repo": "harry0703/MoneyPrinterTurbo",
+      "score": 54
+     },
+     {
+      "ts": 24,
+      "repo": "thedotmack/claude-mem",
+      "score": 55
+     },
+     {
+      "ts": 25,
+      "repo": "Djihads80/Eglantine",
+      "score": 52
+     }
+    ]
+   }
+  },
+  {
+   "date": "2026-11-06",
+   "week": "2026-45",
+   "summary": "Top tuần 45 vẫn do craft-anything, dsh-superagent-prototype và agent-desktop dẫn đầu; morluto/rea tăng mạnh nhất (+17.5k sao). Security mới vào top tuần: sherlock-project/sherlock (OSINT dò username); cloudflare/security-audit-skill từ top ngày hôm qua đã lên top tuần (#18). Repo mới khác: stablyai/orca. Top ngày lỗi: trendshift không trả điểm xếp hạng đọc được.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "storytold/craft-anything",
+     "stars": 15500,
+     "forks": 2200
+    },
+    {
+     "ts": 2,
+     "repo": "deepseek-ai/dsh-superagent-prototype",
+     "stars": 12800,
+     "forks": 1400
+    },
+    {
+     "ts": 3,
+     "repo": "vercel-labs/agent-desktop",
+     "stars": 10900,
+     "forks": 741
+    },
+    {
+     "ts": 4,
+     "repo": "NVIDIA/auto-ontology",
+     "stars": 7600,
+     "forks": 409
+    },
+    {
+     "ts": 5,
+     "repo": "D4Vinci/Scrapling",
+     "stars": 6800,
+     "forks": 655
+    },
+    {
+     "ts": 6,
+     "repo": "morluto/rea",
+     "stars": 17500,
+     "forks": 3600
+    },
+    {
+     "ts": 7,
+     "repo": "pingdotgg/t3code",
+     "stars": 11000,
+     "forks": 779
+    },
+    {
+     "ts": 8,
+     "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+     "stars": 6200,
+     "forks": 241
+    },
+    {
+     "ts": 9,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 7800,
+     "forks": 257
+    },
+    {
+     "ts": 10,
+     "repo": "OpenSelena/omniget",
+     "stars": 4000,
+     "forks": 423
+    },
+    {
+     "ts": 11,
+     "repo": "mattpocock/skills",
+     "stars": 6800,
+     "forks": 442
+    },
+    {
+     "ts": 12,
+     "repo": "floci-io/floci",
+     "stars": 3200,
+     "forks": 280
+    },
+    {
+     "ts": 13,
+     "repo": "heydamir/unslop",
+     "stars": 5500,
+     "forks": 216
+    },
+    {
+     "ts": 14,
+     "repo": "deepseek-ai/deepseek-harness",
+     "stars": 6100,
+     "forks": 1100
+    },
+    {
+     "ts": 15,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 7500,
+     "forks": 138
+    },
+    {
+     "ts": 16,
+     "repo": "BryceYuuu/RUN",
+     "stars": 2900,
+     "forks": 213
+    },
+    {
+     "ts": 17,
+     "repo": "zortos293/Lichii",
+     "stars": 2700,
+     "forks": 154
+    },
+    {
+     "ts": 18,
+     "repo": "cloudflare/security-audit-skill",
+     "stars": 6300,
+     "forks": 353
+    },
+    {
+     "ts": 19,
+     "repo": "Verlintas/NOIR",
+     "stars": 2400,
+     "forks": 185
+    },
+    {
+     "ts": 20,
+     "repo": "Usagi-org/ai-goofish-monitor",
+     "stars": 2400,
+     "forks": 202
+    },
+    {
+     "ts": 21,
+     "repo": "modelflare-ai/AnyModelBot",
+     "stars": 2300,
+     "forks": 31
+    },
+    {
+     "ts": 22,
+     "repo": "sherlock-project/sherlock",
+     "stars": 2100,
+     "forks": 161
+    },
+    {
+     "ts": 23,
+     "repo": "l0ng-ai/openidea",
+     "stars": 3800,
+     "forks": 283
+    },
+    {
+     "ts": 24,
+     "repo": "stablyai/orca",
+     "stars": 4800,
+     "forks": 317
+    },
+    {
+     "ts": 25,
+     "repo": "thedotmack/claude-mem",
+     "stars": 4600,
+     "forks": 315
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift không có danh sách Today(UTC) kèm điểm; bản ?trending-range=1 có thứ hạng nhưng các con số không nhãn, bị dính nhau (vd 1.2k35, 401109), không xác nhận được là điểm trendshift nên không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-07",
+   "week": "2026-45",
+   "summary": "Top tuần 45: craft-anything vẫn #1, morluto/rea tăng mạnh nhất (+20.7k sao); hai repo Security cloudflare/security-audit-skill (#13) và sherlock-project/sherlock (#14) tiếp tục leo hạng. Repo mới vào top tuần: milind-soni/OpenMausBot (đội bot AI tự host thay Grok Bot) và anomalyco/rune (framework UI native); không có repo Security mới. Top ngày lỗi: trendshift không trả điểm đọc được.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "storytold/craft-anything",
+     "stars": 18300,
+     "forks": 3500
+    },
+    {
+     "ts": 2,
+     "repo": "deepseek-ai/dsh-superagent-prototype",
+     "stars": 13400,
+     "forks": 1700
+    },
+    {
+     "ts": 3,
+     "repo": "vercel-labs/agent-desktop",
+     "stars": 11700,
+     "forks": 821
+    },
+    {
+     "ts": 4,
+     "repo": "NVIDIA/auto-ontology",
+     "stars": 8900,
+     "forks": 678
+    },
+    {
+     "ts": 5,
+     "repo": "morluto/rea",
+     "stars": 20700,
+     "forks": 4300
+    },
+    {
+     "ts": 6,
+     "repo": "pingdotgg/t3code",
+     "stars": 12600,
+     "forks": 908
+    },
+    {
+     "ts": 7,
+     "repo": "D4Vinci/Scrapling",
+     "stars": 7300,
+     "forks": 731
+    },
+    {
+     "ts": 8,
+     "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+     "stars": 6600,
+     "forks": 285
+    },
+    {
+     "ts": 9,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 8800,
+     "forks": 377
+    },
+    {
+     "ts": 10,
+     "repo": "mattpocock/skills",
+     "stars": 7900,
+     "forks": 548
+    },
+    {
+     "ts": 11,
+     "repo": "OpenSelena/omniget",
+     "stars": 4200,
+     "forks": 534
+    },
+    {
+     "ts": 12,
+     "repo": "zortos293/Lichii",
+     "stars": 4200,
+     "forks": 585
+    },
+    {
+     "ts": 13,
+     "repo": "cloudflare/security-audit-skill",
+     "stars": 8400,
+     "forks": 496
+    },
+    {
+     "ts": 14,
+     "repo": "sherlock-project/sherlock",
+     "stars": 3800,
+     "forks": 360
+    },
+    {
+     "ts": 15,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 9100,
+     "forks": 226
+    },
+    {
+     "ts": 16,
+     "repo": "heydamir/unslop",
+     "stars": 6200,
+     "forks": 365
+    },
+    {
+     "ts": 17,
+     "repo": "deepseek-ai/deepseek-harness",
+     "stars": 7000,
+     "forks": 1200
+    },
+    {
+     "ts": 18,
+     "repo": "floci-io/floci",
+     "stars": 3400,
+     "forks": 315
+    },
+    {
+     "ts": 19,
+     "repo": "milind-soni/OpenMausBot",
+     "stars": 5600,
+     "forks": 795
+    },
+    {
+     "ts": 20,
+     "repo": "BryceYuuu/RUN",
+     "stars": 3000,
+     "forks": 229
+    },
+    {
+     "ts": 21,
+     "repo": "stablyai/orca",
+     "stars": 5700,
+     "forks": 406
+    },
+    {
+     "ts": 22,
+     "repo": "Verlintas/NOIR",
+     "stars": 2600,
+     "forks": 249
+    },
+    {
+     "ts": 23,
+     "repo": "Usagi-org/ai-goofish-monitor",
+     "stars": 2600,
+     "forks": 244
+    },
+    {
+     "ts": 24,
+     "repo": "anomalyco/rune",
+     "stars": 2500,
+     "forks": 54
+    },
+    {
+     "ts": 25,
+     "repo": "JuneYaooo/rea-video",
+     "stars": 3300,
+     "forks": 474
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift chỉ trả mô tả, không có tên repo, hạng hay điểm; bản ?trending-range=1 có tên và hạng nhưng phần lớn điểm bị dính với con số khác (vd 1.3k306, 961114), không xác nhận được nên không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-08",
+   "week": "2026-45",
+   "summary": "Top tuần 45: craft-anything vẫn #1, morluto/rea tăng mạnh nhất (+23.5k sao); sherlock-project/sherlock vọt lên #10, cloudflare/security-audit-skill ở #13. Repo mới vào top tuần: OpenMontageInc/OpenMontage (sản xuất video bằng agent); không có repo Security mới. Top ngày lỗi: điểm trendshift không nhãn, dính với con số khác.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "storytold/craft-anything",
+     "stars": 20700,
+     "forks": 3500
+    },
+    {
+     "ts": 2,
+     "repo": "vercel-labs/agent-desktop",
+     "stars": 12500,
+     "forks": 917
+    },
+    {
+     "ts": 3,
+     "repo": "deepseek-ai/dsh-superagent-prototype",
+     "stars": 13900,
+     "forks": 1700
+    },
+    {
+     "ts": 4,
+     "repo": "morluto/rea",
+     "stars": 23500,
+     "forks": 5000
+    },
+    {
+     "ts": 5,
+     "repo": "pingdotgg/t3code",
+     "stars": 13900,
+     "forks": 1100
+    },
+    {
+     "ts": 6,
+     "repo": "NVIDIA/auto-ontology",
+     "stars": 9200,
+     "forks": 678
+    },
+    {
+     "ts": 7,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 10700,
+     "forks": 377
+    },
+    {
+     "ts": 8,
+     "repo": "D4Vinci/Scrapling",
+     "stars": 7800,
+     "forks": 783
+    },
+    {
+     "ts": 9,
+     "repo": "JiaFeiMiao-K-Cat/DiscImageStudio",
+     "stars": 7100,
+     "forks": 285
+    },
+    {
+     "ts": 10,
+     "repo": "sherlock-project/sherlock",
+     "stars": 6200,
+     "forks": 542
+    },
+    {
+     "ts": 11,
+     "repo": "zortos293/Lichii",
+     "stars": 6000,
+     "forks": 585
+    },
+    {
+     "ts": 12,
+     "repo": "mattpocock/skills",
+     "stars": 8900,
+     "forks": 639
+    },
+    {
+     "ts": 13,
+     "repo": "cloudflare/security-audit-skill",
+     "stars": 9900,
+     "forks": 627
+    },
+    {
+     "ts": 14,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 10200,
+     "forks": 226
+    },
+    {
+     "ts": 15,
+     "repo": "milind-soni/OpenMausBot",
+     "stars": 7100,
+     "forks": 1000
+    },
+    {
+     "ts": 16,
+     "repo": "OpenSelena/omniget",
+     "stars": 4400,
+     "forks": 534
+    },
+    {
+     "ts": 17,
+     "repo": "deepseek-ai/deepseek-harness",
+     "stars": 7800,
+     "forks": 1400
+    },
+    {
+     "ts": 18,
+     "repo": "heydamir/unslop",
+     "stars": 6800,
+     "forks": 365
+    },
+    {
+     "ts": 19,
+     "repo": "anomalyco/rune",
+     "stars": 3700,
+     "forks": 54
+    },
+    {
+     "ts": 20,
+     "repo": "floci-io/floci",
+     "stars": 3500,
+     "forks": 331
+    },
+    {
+     "ts": 21,
+     "repo": "stablyai/orca",
+     "stars": 6400,
+     "forks": 459
+    },
+    {
+     "ts": 22,
+     "repo": "BryceYuuu/RUN",
+     "stars": 3100,
+     "forks": 229
+    },
+    {
+     "ts": 23,
+     "repo": "Verlintas/NOIR",
+     "stars": 2800,
+     "forks": 249
+    },
+    {
+     "ts": 24,
+     "repo": "OpenMontageInc/OpenMontage",
+     "stars": 4100,
+     "forks": 679
+    },
+    {
+     "ts": 25,
+     "repo": "JuneYaooo/rea-video",
+     "stars": 3800,
+     "forks": 474
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) có tên và hạng 25 repo nhưng con số bên cạnh không nhãn và nhiều chỗ dính với con số khác (vd 1.2k22, 47324, 24517), không xác nhận được là điểm trendshift nên không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-09",
+   "week": "2026-46",
+   "summary": "Tuần 46 vừa bắt đầu nên số sao/fork chỉ là mức tăng khoảng một ngày (một số repo trendshift không hiện fork, ghi 0; vài số bị dính nhau được tách theo suy luận). Top mới dẫn đầu là jhaizhou-ops/S2Arm (chạy game Switch trên iPhone/Mac), sherlock-project/sherlock lên #2. Security mới: 0sec-labs/0 (AI security harness cho pentest, reverse engineering). Repo mới khác: janestreet/agent_skills, misterdownloadmanager, meta/astryx, Argus, GestaltX, elephant-goldfish-model, Hookshot, NX2navi, pinky, obscura, agent-browser, magpie. Top ngày lỗi: trang chủ trendshift không trả hạng hay điểm.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "jhaizhou-ops/S2Arm",
+     "stars": 1000,
+     "forks": 0
+    },
+    {
+     "ts": 2,
+     "repo": "sherlock-project/sherlock",
+     "stars": 2400,
+     "forks": 30
+    },
+    {
+     "ts": 3,
+     "repo": "janestreet/agent_skills",
+     "stars": 740,
+     "forks": 0
+    },
+    {
+     "ts": 4,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 1400,
+     "forks": 0
+    },
+    {
+     "ts": 5,
+     "repo": "meta/astryx",
+     "stars": 1600,
+     "forks": 56
+    },
+    {
+     "ts": 6,
+     "repo": "Minireel/HGhub",
+     "stars": 1400,
+     "forks": 0
+    },
+    {
+     "ts": 7,
+     "repo": "morluto/rea",
+     "stars": 1600,
+     "forks": 148
+    },
+    {
+     "ts": 8,
+     "repo": "Ray-lea/Argus",
+     "stars": 353,
+     "forks": 0
+    },
+    {
+     "ts": 9,
+     "repo": "0sec-labs/0",
+     "stars": 290,
+     "forks": 34
+    },
+    {
+     "ts": 10,
+     "repo": "storytold/craft-anything",
+     "stars": 1100,
+     "forks": 0
+    },
+    {
+     "ts": 11,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 1000,
+     "forks": 0
+    },
+    {
+     "ts": 12,
+     "repo": "huamidev/GestaltX",
+     "stars": 360,
+     "forks": 0
+    },
+    {
+     "ts": 13,
+     "repo": "milind-soni/OpenMausBot",
+     "stars": 913,
+     "forks": 56
+    },
+    {
+     "ts": 14,
+     "repo": "google/elephant-goldfish-model",
+     "stars": 765,
+     "forks": 0
+    },
+    {
+     "ts": 15,
+     "repo": "NotRexed/Hookshot",
+     "stars": 665,
+     "forks": 0
+    },
+    {
+     "ts": 16,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 745,
+     "forks": 24
+    },
+    {
+     "ts": 17,
+     "repo": "tangerineturtle1/NX2navi",
+     "stars": 496,
+     "forks": 0
+    },
+    {
+     "ts": 18,
+     "repo": "pingdotgg/t3code",
+     "stars": 732,
+     "forks": 25
+    },
+    {
+     "ts": 19,
+     "repo": "DIYgod/pinky",
+     "stars": 461,
+     "forks": 0
+    },
+    {
+     "ts": 20,
+     "repo": "JuneYaooo/rea-video",
+     "stars": 638,
+     "forks": 0
+    },
+    {
+     "ts": 21,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 422,
+     "forks": 6
+    },
+    {
+     "ts": 22,
+     "repo": "deepseek-ai/deepseek-harness",
+     "stars": 626,
+     "forks": 79
+    },
+    {
+     "ts": 23,
+     "repo": "mattpocock/skills",
+     "stars": 607,
+     "forks": 14
+    },
+    {
+     "ts": 24,
+     "repo": "vercel-labs/agent-browser",
+     "stars": 531,
+     "forks": 9
+    },
+    {
+     "ts": 25,
+     "repo": "yetone/magpie",
+     "stars": 562,
+     "forks": 52
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift chỉ trả tên repo kèm số like/bookmark, không có nhãn Today(UTC), không có hạng hay điểm trendshift, mô tả không khớp repo; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-11",
+   "week": "2026-46",
+   "summary": "Top tuần 46 (cập nhật chiều 11/11): meta/astryx vẫn #1 (+7.5k sao), morluto/rea tăng nhiều nhất (+7.7k), sherlock-project/sherlock giữ #6 (+6.4k); không có repo Security mới. Repo mới vào top tuần: Lee-xeo/Claude-Cage (cảnh báo: công cụ né hạn chế tài khoản Claude qua proxy, có thể vi phạm điều khoản) và GoogleChrome/modern-web-guidance (hướng dẫn web mới nhất cho coding agent). Không có bản ghi ngày 10/11. Top ngày lỗi: trang chủ trendshift chỉ trả tên repo kèm số like/bookmark, không có hạng hay điểm.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "meta/astryx",
+     "stars": 7500,
+     "forks": 529
+    },
+    {
+     "ts": 2,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 4800,
+     "forks": 392
+    },
+    {
+     "ts": 3,
+     "repo": "huamidev/GestaltX",
+     "stars": 5600,
+     "forks": 1600
+    },
+    {
+     "ts": 4,
+     "repo": "janestreet/agent_skills",
+     "stars": 4400,
+     "forks": 289
+    },
+    {
+     "ts": 5,
+     "repo": "Minireel/HGhub",
+     "stars": 5000,
+     "forks": 1800
+    },
+    {
+     "ts": 6,
+     "repo": "sherlock-project/sherlock",
+     "stars": 6400,
+     "forks": 557
+    },
+    {
+     "ts": 7,
+     "repo": "morluto/rea",
+     "stars": 7700,
+     "forks": 1400
+    },
+    {
+     "ts": 8,
+     "repo": "NotRexed/Hookshot",
+     "stars": 4000,
+     "forks": 333
+    },
+    {
+     "ts": 9,
+     "repo": "jhaizhou-ops/S2Arm",
+     "stars": 2300,
+     "forks": 373
+    },
+    {
+     "ts": 10,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 1900,
+     "forks": 168
+    },
+    {
+     "ts": 11,
+     "repo": "expo/exact",
+     "stars": 2600,
+     "forks": 41
+    },
+    {
+     "ts": 12,
+     "repo": "storytold/craft-anything",
+     "stars": 5000,
+     "forks": 1100
+    },
+    {
+     "ts": 13,
+     "repo": "anthropics/skills",
+     "stars": 3200,
+     "forks": 329
+    },
+    {
+     "ts": 14,
+     "repo": "FluentRead/FluentRead",
+     "stars": 1500,
+     "forks": 98
+    },
+    {
+     "ts": 15,
+     "repo": "Lee-xeo/Claude-Cage",
+     "stars": 1500,
+     "forks": 169
+    },
+    {
+     "ts": 16,
+     "repo": "homeassistant-ai/ha-mcp",
+     "stars": 1400,
+     "forks": 167
+    },
+    {
+     "ts": 17,
+     "repo": "anthropics/claude-quickstarts",
+     "stars": 1300,
+     "forks": 196
+    },
+    {
+     "ts": 18,
+     "repo": "tangerineturtle1/NX2navi",
+     "stars": 1800,
+     "forks": 118
+    },
+    {
+     "ts": 19,
+     "repo": "we-promise/sure",
+     "stars": 1300,
+     "forks": 127
+    },
+    {
+     "ts": 20,
+     "repo": "shinyobjectz/raea",
+     "stars": 1400,
+     "forks": 92
+    },
+    {
+     "ts": 21,
+     "repo": "pingdotgg/t3code",
+     "stars": 3800,
+     "forks": 380
+    },
+    {
+     "ts": 22,
+     "repo": "google-deepmind/mujoco",
+     "stars": 1200,
+     "forks": 197
+    },
+    {
+     "ts": 23,
+     "repo": "RunanywhereAI/trnrt",
+     "stars": 1200,
+     "forks": 8
+    },
+    {
+     "ts": 24,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 3300,
+     "forks": 98
+    },
+    {
+     "ts": 25,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 1100,
+     "forks": 14
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift chỉ trả tên repo kèm số like/bookmark, không có nhãn Today(UTC), không có hạng hay điểm trendshift, không tách được mục Featured; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-12",
+   "week": "2026-46",
+   "summary": "Top tuần 46: meta/astryx vẫn #1 (+9.3k sao), morluto/rea tăng nhiều nhất (+10.3k), sherlock-project/sherlock (Security) lên #9 với +7k; janestreet/agent_skills lên #2. Repo mới vào top tuần: aws/aws-emulator (giả lập API AWS chạy local của AWS; trendshift không hiện số fork, ghi 0). Không có repo Security mới. Top ngày lỗi: trang chủ trendshift chỉ trả tên repo kèm số like/bookmark, không có hạng hay điểm.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "meta/astryx",
+     "stars": 9300,
+     "forks": 667
+    },
+    {
+     "ts": 2,
+     "repo": "janestreet/agent_skills",
+     "stars": 6600,
+     "forks": 289
+    },
+    {
+     "ts": 3,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 5900,
+     "forks": 392
+    },
+    {
+     "ts": 4,
+     "repo": "huamidev/GestaltX",
+     "stars": 6700,
+     "forks": 2100
+    },
+    {
+     "ts": 5,
+     "repo": "morluto/rea",
+     "stars": 10300,
+     "forks": 2000
+    },
+    {
+     "ts": 6,
+     "repo": "Lee-xeo/Claude-Cage",
+     "stars": 3700,
+     "forks": 169
+    },
+    {
+     "ts": 7,
+     "repo": "Minireel/HGhub",
+     "stars": 5200,
+     "forks": 1800
+    },
+    {
+     "ts": 8,
+     "repo": "NotRexed/Hookshot",
+     "stars": 5200,
+     "forks": 333
+    },
+    {
+     "ts": 9,
+     "repo": "sherlock-project/sherlock",
+     "stars": 7000,
+     "forks": 647
+    },
+    {
+     "ts": 10,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 3100,
+     "forks": 72
+    },
+    {
+     "ts": 11,
+     "repo": "ZhuLinsen/daily_stock_analysis",
+     "stars": 2700,
+     "forks": 755
+    },
+    {
+     "ts": 12,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 2600,
+     "forks": 255
+    },
+    {
+     "ts": 13,
+     "repo": "jhaizhou-ops/S2Arm",
+     "stars": 2500,
+     "forks": 408
+    },
+    {
+     "ts": 14,
+     "repo": "expo/exact",
+     "stars": 3200,
+     "forks": 54
+    },
+    {
+     "ts": 15,
+     "repo": "we-promise/sure",
+     "stars": 2300,
+     "forks": 190
+    },
+    {
+     "ts": 16,
+     "repo": "storytold/craft-anything",
+     "stars": 6700,
+     "forks": 1100
+    },
+    {
+     "ts": 17,
+     "repo": "homeassistant-ai/ha-mcp",
+     "stars": 2100,
+     "forks": 189
+    },
+    {
+     "ts": 18,
+     "repo": "anthropics/skills",
+     "stars": 3800,
+     "forks": 411
+    },
+    {
+     "ts": 19,
+     "repo": "shadcn/improve",
+     "stars": 2000,
+     "forks": 40
+    },
+    {
+     "ts": 20,
+     "repo": "aws/aws-emulator",
+     "stars": 3000,
+     "forks": 0
+    },
+    {
+     "ts": 21,
+     "repo": "pingdotgg/t3code",
+     "stars": 5200,
+     "forks": 575
+    },
+    {
+     "ts": 22,
+     "repo": "tangerineturtle1/NX2navi",
+     "stars": 2100,
+     "forks": 153
+    },
+    {
+     "ts": 23,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 4700,
+     "forks": 98
+    },
+    {
+     "ts": 24,
+     "repo": "FluentRead/FluentRead",
+     "stars": 1600,
+     "forks": 117
+    },
+    {
+     "ts": 25,
+     "repo": "shinyobjectz/raea",
+     "stars": 1500,
+     "forks": 92
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift chỉ trả tên repo kèm số like/bookmark, không có nhãn Today(UTC), không có hạng hay điểm trendshift; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-13",
+   "week": "2026-46",
+   "summary": "Top tuần 46: meta/astryx vẫn #1 (+10.5k sao), morluto/rea tăng nhiều nhất (+12.7k), sherlock-project/sherlock (Security) ở #11 với +7.4k. Repo mới vào top tuần: GoogleChrome/modern-web-guidance-src (repo nguồn của modern-web-guidance) và kuafuai/andee (agent điều khiển app trên Android/Mac); không có repo Security mới. Top ngày lỗi: trang chủ trendshift có hạng và tên 25 repo nhưng điểm bị dính với số khác (vd 54985, 72721), không xác nhận được; đáng chú ý trong danh sách ngày có openai/codex-security (#9, CLI/SDK tìm và sửa lỗ hổng) và vercel-labs/ui (#1).",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "meta/astryx",
+     "stars": 10500,
+     "forks": 769
+    },
+    {
+     "ts": 2,
+     "repo": "janestreet/agent_skills",
+     "stars": 7800,
+     "forks": 470
+    },
+    {
+     "ts": 3,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 7000,
+     "forks": 535
+    },
+    {
+     "ts": 4,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 6400,
+     "forks": 149
+    },
+    {
+     "ts": 5,
+     "repo": "huamidev/GestaltX",
+     "stars": 7100,
+     "forks": 2400
+    },
+    {
+     "ts": 6,
+     "repo": "morluto/rea",
+     "stars": 12700,
+     "forks": 2500
+    },
+    {
+     "ts": 7,
+     "repo": "NotRexed/Hookshot",
+     "stars": 6100,
+     "forks": 498
+    },
+    {
+     "ts": 8,
+     "repo": "Lee-xeo/Claude-Cage",
+     "stars": 4500,
+     "forks": 451
+    },
+    {
+     "ts": 9,
+     "repo": "Minireel/HGhub",
+     "stars": 5500,
+     "forks": 1900
+    },
+    {
+     "ts": 10,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 4000,
+     "forks": 352
+    },
+    {
+     "ts": 11,
+     "repo": "sherlock-project/sherlock",
+     "stars": 7400,
+     "forks": 701
+    },
+    {
+     "ts": 12,
+     "repo": "aws/aws-emulator",
+     "stars": 5500,
+     "forks": 115
+    },
+    {
+     "ts": 13,
+     "repo": "we-promise/sure",
+     "stars": 3200,
+     "forks": 281
+    },
+    {
+     "ts": 14,
+     "repo": "ZhuLinsen/daily_stock_analysis",
+     "stars": 3000,
+     "forks": 1000
+    },
+    {
+     "ts": 15,
+     "repo": "storytold/craft-anything",
+     "stars": 8300,
+     "forks": 1500
+    },
+    {
+     "ts": 16,
+     "repo": "GoogleChrome/modern-web-guidance-src",
+     "stars": 2800,
+     "forks": 105
+    },
+    {
+     "ts": 17,
+     "repo": "expo/exact",
+     "stars": 3600,
+     "forks": 75
+    },
+    {
+     "ts": 18,
+     "repo": "jhaizhou-ops/S2Arm",
+     "stars": 2600,
+     "forks": 441
+    },
+    {
+     "ts": 19,
+     "repo": "anthropics/skills",
+     "stars": 4300,
+     "forks": 478
+    },
+    {
+     "ts": 20,
+     "repo": "pingdotgg/t3code",
+     "stars": 6500,
+     "forks": 748
+    },
+    {
+     "ts": 21,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 6000,
+     "forks": 205
+    },
+    {
+     "ts": 22,
+     "repo": "shadcn/improve",
+     "stars": 2300,
+     "forks": 60
+    },
+    {
+     "ts": 23,
+     "repo": "tangerineturtle1/NX2navi",
+     "stars": 2400,
+     "forks": 184
+    },
+    {
+     "ts": 24,
+     "repo": "homeassistant-ai/ha-mcp",
+     "stars": 2200,
+     "forks": 201
+    },
+    {
+     "ts": 25,
+     "repo": "kuafuai/andee",
+     "stars": 2200,
+     "forks": 7
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) có hạng và tên 25 repo nhưng con số bên cạnh không nhãn và nhiều chỗ dính với số khác (vd 1.8k6, 54985, 72721), không xác nhận được điểm trendshift; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-14",
+   "week": "2026-46",
+   "summary": "Top tuần 46: meta/astryx vẫn #1 (+11.1k sao), GoogleChrome/modern-web-guidance vọt lên #2 (+9.7k), morluto/rea tăng nhiều nhất (+14.9k); sherlock-project/sherlock (Security) ở #12 với +8.1k. Repo mới vào top tuần: addyosmani/agent-skills (skill kỹ thuật cho coding agent); stablyai/orca quay lại top. Không có repo Security mới. Top ngày lỗi: trang chủ trendshift chỉ trả mô tả, không có tên repo hay điểm; bản ?trending-range=1 có tên nhưng điểm dính với số khác (vd 1.4k28, 47632) và có nhiều bản sao ai-manus đáng ngờ, không đưa vào.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "meta/astryx",
+     "stars": 11100,
+     "forks": 838
+    },
+    {
+     "ts": 2,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 9700,
+     "forks": 298
+    },
+    {
+     "ts": 3,
+     "repo": "janestreet/agent_skills",
+     "stars": 8200,
+     "forks": 502
+    },
+    {
+     "ts": 4,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 7800,
+     "forks": 621
+    },
+    {
+     "ts": 5,
+     "repo": "morluto/rea",
+     "stars": 14900,
+     "forks": 3000
+    },
+    {
+     "ts": 6,
+     "repo": "huamidev/GestaltX",
+     "stars": 7400,
+     "forks": 2400
+    },
+    {
+     "ts": 7,
+     "repo": "NotRexed/Hookshot",
+     "stars": 6100,
+     "forks": 575
+    },
+    {
+     "ts": 8,
+     "repo": "Lee-xeo/Claude-Cage",
+     "stars": 4700,
+     "forks": 516
+    },
+    {
+     "ts": 9,
+     "repo": "aws/aws-emulator",
+     "stars": 7100,
+     "forks": 232
+    },
+    {
+     "ts": 10,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 4600,
+     "forks": 422
+    },
+    {
+     "ts": 11,
+     "repo": "Minireel/HGhub",
+     "stars": 5600,
+     "forks": 2000
+    },
+    {
+     "ts": 12,
+     "repo": "sherlock-project/sherlock",
+     "stars": 8100,
+     "forks": 759
+    },
+    {
+     "ts": 13,
+     "repo": "ZhuLinsen/daily_stock_analysis",
+     "stars": 3800,
+     "forks": 1200
+    },
+    {
+     "ts": 14,
+     "repo": "GoogleChrome/modern-web-guidance-src",
+     "stars": 4000,
+     "forks": 170
+    },
+    {
+     "ts": 15,
+     "repo": "we-promise/sure",
+     "stars": 3800,
+     "forks": 358
+    },
+    {
+     "ts": 16,
+     "repo": "storytold/craft-anything",
+     "stars": 9400,
+     "forks": 1900
+    },
+    {
+     "ts": 17,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 7400,
+     "forks": 205
+    },
+    {
+     "ts": 18,
+     "repo": "expo/exact",
+     "stars": 4100,
+     "forks": 88
+    },
+    {
+     "ts": 19,
+     "repo": "pingdotgg/t3code",
+     "stars": 7600,
+     "forks": 888
+    },
+    {
+     "ts": 20,
+     "repo": "anthropics/skills",
+     "stars": 4700,
+     "forks": 527
+    },
+    {
+     "ts": 21,
+     "repo": "jhaizhou-ops/S2Arm",
+     "stars": 2700,
+     "forks": 460
+    },
+    {
+     "ts": 22,
+     "repo": "tangerineturtle1/NX2navi",
+     "stars": 2700,
+     "forks": 213
+    },
+    {
+     "ts": 23,
+     "repo": "addyosmani/agent-skills",
+     "stars": 3200,
+     "forks": 363
+    },
+    {
+     "ts": 24,
+     "repo": "shadcn/improve",
+     "stars": 2500,
+     "forks": 69
+    },
+    {
+     "ts": 25,
+     "repo": "stablyai/orca",
+     "stars": 5300,
+     "forks": 345
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) chỉ trả 17 mô tả, không có tên repo, hạng hay điểm; bản ?trending-range=1 có tên và hạng nhưng điểm không nhãn, dính với số khác (vd 1.4k28, 47632, 41818) và hạng 17–25 là các bản sao ai-manus giống hệt nhau, không xác nhận được nên không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-15",
+   "week": "2026-46",
+   "summary": "Top tuần 46: GoogleChrome/modern-web-guidance vượt lên #1 (+13.8k sao), meta/astryx xuống #2; morluto/rea vẫn tăng nhiều nhất (+17.1k), sherlock-project/sherlock (Security) ở #12 với +8.7k. Repo mới vào top tuần: libracoder/kiri (container runtime nhẹ thay Docker Desktop); không có repo Security mới. Top ngày lỗi: trang chủ trendshift có hạng và tên 25 repo nhưng điểm dính với số khác (vd 1.3k28, 40020, 32527), không xác nhận được; đáng chú ý trong danh sách ngày có martin-olivier/airgorah (#10, audit bảo mật WiFi) và dream-num/univer (#1).",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 13800,
+     "forks": 475
+    },
+    {
+     "ts": 2,
+     "repo": "meta/astryx",
+     "stars": 11800,
+     "forks": 903
+    },
+    {
+     "ts": 3,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 8500,
+     "forks": 717
+    },
+    {
+     "ts": 4,
+     "repo": "janestreet/agent_skills",
+     "stars": 8500,
+     "forks": 547
+    },
+    {
+     "ts": 5,
+     "repo": "morluto/rea",
+     "stars": 17100,
+     "forks": 3500
+    },
+    {
+     "ts": 6,
+     "repo": "huamidev/GestaltX",
+     "stars": 7600,
+     "forks": 2500
+    },
+    {
+     "ts": 7,
+     "repo": "GoogleChrome/modern-web-guidance-src",
+     "stars": 5200,
+     "forks": 343
+    },
+    {
+     "ts": 8,
+     "repo": "aws/aws-emulator",
+     "stars": 7700,
+     "forks": 327
+    },
+    {
+     "ts": 9,
+     "repo": "Lee-xeo/Claude-Cage",
+     "stars": 5000,
+     "forks": 562
+    },
+    {
+     "ts": 10,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 4900,
+     "forks": 460
+    },
+    {
+     "ts": 11,
+     "repo": "NotRexed/Hookshot",
+     "stars": 6100,
+     "forks": 575
+    },
+    {
+     "ts": 12,
+     "repo": "sherlock-project/sherlock",
+     "stars": 8700,
+     "forks": 840
+    },
+    {
+     "ts": 13,
+     "repo": "we-promise/sure",
+     "stars": 4400,
+     "forks": 518
+    },
+    {
+     "ts": 14,
+     "repo": "ZhuLinsen/daily_stock_analysis",
+     "stars": 4100,
+     "forks": 1400
+    },
+    {
+     "ts": 15,
+     "repo": "Minireel/HGhub",
+     "stars": 5600,
+     "forks": 2100
+    },
+    {
+     "ts": 16,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 9000,
+     "forks": 291
+    },
+    {
+     "ts": 17,
+     "repo": "storytold/craft-anything",
+     "stars": 10700,
+     "forks": 2200
+    },
+    {
+     "ts": 18,
+     "repo": "anthropics/skills",
+     "stars": 5300,
+     "forks": 594
+    },
+    {
+     "ts": 19,
+     "repo": "pingdotgg/t3code",
+     "stars": 8500,
+     "forks": 1000
+    },
+    {
+     "ts": 20,
+     "repo": "libracoder/kiri",
+     "stars": 3400,
+     "forks": 98
+    },
+    {
+     "ts": 21,
+     "repo": "expo/exact",
+     "stars": 4200,
+     "forks": 100
+    },
+    {
+     "ts": 22,
+     "repo": "addyosmani/agent-skills",
+     "stars": 3600,
+     "forks": 415
+    },
+    {
+     "ts": 23,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 7300,
+     "forks": 364
+    },
+    {
+     "ts": 24,
+     "repo": "jhaizhou-ops/S2Arm",
+     "stars": 2800,
+     "forks": 486
+    },
+    {
+     "ts": 25,
+     "repo": "stablyai/orca",
+     "stars": 6100,
+     "forks": 405
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) có hạng và tên 25 repo nhưng con số bên cạnh không nhãn và nhiều chỗ dính với số khác (vd 1.3k28, 40020, 32527, 42310), không xác nhận được điểm trendshift; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-16",
+   "week": "2026-46",
+   "summary": "Bảng chốt tuần 46 (9–15/11): GoogleChrome/modern-web-guidance giữ #1 (+15k sao), meta/astryx #2; morluto/rea tăng nhiều nhất (+18.2k), sherlock-project/sherlock (Security) ở #13 với +9.1k. Repo mới vào top tuần: debpalash/VoiceStudio (app giọng nói AI chạy local thay ElevenLabs); không có repo Security mới. Trang tuần 47 (và /weekly) chưa có bảng tuần thật mà chỉ lặp lại danh sách ngày nên dùng bảng chốt tuần 46. Top ngày lỗi: điểm dính với số khác; đáng chú ý trong danh sách ngày có BaaRai/ARTEX (#10, hệ thống pentest tự động bằng AI) và elementalsouls/Claude-BugHunter (#6, skill Claude Code săn lỗi/red-team), dream-num/univer (#1).",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 15000,
+     "forks": 475
+    },
+    {
+     "ts": 2,
+     "repo": "meta/astryx",
+     "stars": 12200,
+     "forks": 903
+    },
+    {
+     "ts": 3,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 8900,
+     "forks": 757
+    },
+    {
+     "ts": 4,
+     "repo": "janestreet/agent_skills",
+     "stars": 8700,
+     "forks": 571
+    },
+    {
+     "ts": 5,
+     "repo": "morluto/rea",
+     "stars": 18200,
+     "forks": 3500
+    },
+    {
+     "ts": 6,
+     "repo": "huamidev/GestaltX",
+     "stars": 7700,
+     "forks": 2500
+    },
+    {
+     "ts": 7,
+     "repo": "GoogleChrome/modern-web-guidance-src",
+     "stars": 5900,
+     "forks": 343
+    },
+    {
+     "ts": 8,
+     "repo": "aws/aws-emulator",
+     "stars": 7900,
+     "forks": 349
+    },
+    {
+     "ts": 9,
+     "repo": "Lee-xeo/Claude-Cage",
+     "stars": 5100,
+     "forks": 591
+    },
+    {
+     "ts": 10,
+     "repo": "h4ckf0r0day/obscura",
+     "stars": 5100,
+     "forks": 460
+    },
+    {
+     "ts": 11,
+     "repo": "libracoder/kiri",
+     "stars": 5100,
+     "forks": 150
+    },
+    {
+     "ts": 12,
+     "repo": "NotRexed/Hookshot",
+     "stars": 6100,
+     "forks": 575
+    },
+    {
+     "ts": 13,
+     "repo": "sherlock-project/sherlock",
+     "stars": 9100,
+     "forks": 840
+    },
+    {
+     "ts": 14,
+     "repo": "we-promise/sure",
+     "stars": 4600,
+     "forks": 518
+    },
+    {
+     "ts": 15,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 9600,
+     "forks": 338
+    },
+    {
+     "ts": 16,
+     "repo": "ZhuLinsen/daily_stock_analysis",
+     "stars": 4300,
+     "forks": 1400
+    },
+    {
+     "ts": 17,
+     "repo": "Minireel/HGhub",
+     "stars": 5700,
+     "forks": 2100
+    },
+    {
+     "ts": 18,
+     "repo": "storytold/craft-anything",
+     "stars": 11200,
+     "forks": 2300
+    },
+    {
+     "ts": 19,
+     "repo": "anthropics/skills",
+     "stars": 5800,
+     "forks": 594
+    },
+    {
+     "ts": 20,
+     "repo": "pingdotgg/t3code",
+     "stars": 9000,
+     "forks": 1000
+    },
+    {
+     "ts": 21,
+     "repo": "addyosmani/agent-skills",
+     "stars": 3800,
+     "forks": 415
+    },
+    {
+     "ts": 22,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 7700,
+     "forks": 404
+    },
+    {
+     "ts": 23,
+     "repo": "expo/exact",
+     "stars": 4300,
+     "forks": 108
+    },
+    {
+     "ts": 24,
+     "repo": "stablyai/orca",
+     "stars": 6500,
+     "forks": 405
+    },
+    {
+     "ts": 25,
+     "repo": "debpalash/VoiceStudio",
+     "stars": 6400,
+     "forks": 638
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) có hạng và tên 25 repo nhưng con số bên cạnh không nhãn và nhiều chỗ dính với số khác (vd 1.4k30, 1.3k28, 58740, 56059), không xác nhận được điểm trendshift; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-17",
+   "week": "2026-47",
+   "summary": "Tuần 47 mới chạy hai ngày nên số sao/fork chỉ là mức tăng ngắn (trendshift không hiện fork ở vài repo, ghi 0; vài số dính nhau được tách theo suy luận). ag-ui-protocol/ag-ui dẫn đầu, dream-num/univer #2, libracoder/kiri #3. Security mới: elementalsouls/Claude-BugHunter (#5, skill Claude Code săn lỗi/red-team) và BaaRai/ARTEX (#13, pentest tự động bằng AI); morluto/rea vẫn ở #6. Repo mới khác: NVIDIA/SkillEvaluator, ffmpeg-skill, paper-orchestra, arcane, Tencent/LoopForge, alibaba/open-code-review và nhiều repo khác. Top ngày lỗi: điểm dính với số khác.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "ag-ui-protocol/ag-ui",
+     "stars": 1900,
+     "forks": 163
+    },
+    {
+     "ts": 2,
+     "repo": "dream-num/univer",
+     "stars": 3000,
+     "forks": 195
+    },
+    {
+     "ts": 3,
+     "repo": "libracoder/kiri",
+     "stars": 3300,
+     "forks": 150
+    },
+    {
+     "ts": 4,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 3800,
+     "forks": 145
+    },
+    {
+     "ts": 5,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 1600,
+     "forks": 203
+    },
+    {
+     "ts": 6,
+     "repo": "morluto/rea",
+     "stars": 3300,
+     "forks": 660
+    },
+    {
+     "ts": 7,
+     "repo": "Immortal-Protocols/lastbook",
+     "stars": 1000,
+     "forks": 0
+    },
+    {
+     "ts": 8,
+     "repo": "NVIDIA/SkillEvaluator",
+     "stars": 1500,
+     "forks": 206
+    },
+    {
+     "ts": 9,
+     "repo": "kajisho5/ffmpeg-skill",
+     "stars": 1500,
+     "forks": 140
+    },
+    {
+     "ts": 10,
+     "repo": "google-research/paper-orchestra",
+     "stars": 1200,
+     "forks": 170
+    },
+    {
+     "ts": 11,
+     "repo": "hitkeeen/blender-ai-mcp-addon",
+     "stars": 1300,
+     "forks": 24
+    },
+    {
+     "ts": 12,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 2300,
+     "forks": 83
+    },
+    {
+     "ts": 13,
+     "repo": "BaaRai/ARTEX",
+     "stars": 1500,
+     "forks": 740
+    },
+    {
+     "ts": 14,
+     "repo": "RoutineMiku/apkstart",
+     "stars": 1900,
+     "forks": 172
+    },
+    {
+     "ts": 15,
+     "repo": "NYLLON-SOFTWARE/SignuDoc",
+     "stars": 855,
+     "forks": 0
+    },
+    {
+     "ts": 16,
+     "repo": "getarcaneapp/arcane",
+     "stars": 620,
+     "forks": 60
+    },
+    {
+     "ts": 17,
+     "repo": "Tencent/LoopForge",
+     "stars": 1300,
+     "forks": 131
+    },
+    {
+     "ts": 18,
+     "repo": "pingdotgg/t3code",
+     "stars": 1900,
+     "forks": 169
+    },
+    {
+     "ts": 19,
+     "repo": "DeanChensj/jiangshan-map",
+     "stars": 1300,
+     "forks": 197
+    },
+    {
+     "ts": 20,
+     "repo": "deepseek-ai/chat-demo",
+     "stars": 1400,
+     "forks": 271
+    },
+    {
+     "ts": 21,
+     "repo": "bannedbook/fanqiang",
+     "stars": 558,
+     "forks": 13
+    },
+    {
+     "ts": 22,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 1800,
+     "forks": 108
+    },
+    {
+     "ts": 23,
+     "repo": "alibaba/open-code-review",
+     "stars": 1300,
+     "forks": 211
+    },
+    {
+     "ts": 24,
+     "repo": "tradermonty/claude-trading-skills",
+     "stars": 1200,
+     "forks": 162
+    },
+    {
+     "ts": 25,
+     "repo": "stablyai/orca",
+     "stars": 1500,
+     "forks": 102
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) có hạng và tên 25 repo nhưng con số bên cạnh không nhãn và nhiều chỗ dính với số khác (vd 1.3k24, 866111, 79965, 80117), không xác nhận được điểm trendshift; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-19",
+   "week": "2026-47",
+   "summary": "Top tuần 47 (4 ngày): BaaRai/ARTEX (Security, pentest tự động bằng AI) vọt lên #1 với +6.7k sao, elementalsouls/Claude-BugHunter (Security) #2; morluto/rea tăng mạnh ở #9, ag-ui xuống #6. Repo mới vào top: mdiri-ai/SoduWork, last30days-skill, Wireless-Device-Battery-Monitor, rust-anything, openmotion, obra/superpowers, phonebox, AnyPS5; không có repo Security mới. Không có bản ghi ngày 18/11. Top ngày lỗi: điểm dính với số khác.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "BaaRai/ARTEX",
+     "stars": 6700,
+     "forks": 2700
+    },
+    {
+     "ts": 2,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 5300,
+     "forks": 558
+    },
+    {
+     "ts": 3,
+     "repo": "google-research/paper-orchestra",
+     "stars": 3900,
+     "forks": 436
+    },
+    {
+     "ts": 4,
+     "repo": "dream-num/univer",
+     "stars": 4800,
+     "forks": 376
+    },
+    {
+     "ts": 5,
+     "repo": "mdiri-ai/SoduWork",
+     "stars": 2800,
+     "forks": 174
+    },
+    {
+     "ts": 6,
+     "repo": "ag-ui-protocol/ag-ui",
+     "stars": 2700,
+     "forks": 290
+    },
+    {
+     "ts": 7,
+     "repo": "mvanhorn/last30days-skill",
+     "stars": 2700,
+     "forks": 283
+    },
+    {
+     "ts": 8,
+     "repo": "krisgfx9/Wireless-Device-Battery-Monitor",
+     "stars": 3900,
+     "forks": 312
+    },
+    {
+     "ts": 9,
+     "repo": "morluto/rea",
+     "stars": 7200,
+     "forks": 1600
+    },
+    {
+     "ts": 10,
+     "repo": "erkamyaman/rust-anything",
+     "stars": 3700,
+     "forks": 229
+    },
+    {
+     "ts": 11,
+     "repo": "libracoder/kiri",
+     "stars": 4700,
+     "forks": 230
+    },
+    {
+     "ts": 12,
+     "repo": "Immortal-Protocols/lastbook",
+     "stars": 2200,
+     "forks": 256
+    },
+    {
+     "ts": 13,
+     "repo": "nexu-io/openmotion",
+     "stars": 2100,
+     "forks": 230
+    },
+    {
+     "ts": 14,
+     "repo": "NYLLON-SOFTWARE/SignuDoc",
+     "stars": 2000,
+     "forks": 374
+    },
+    {
+     "ts": 15,
+     "repo": "NVIDIA/SkillEvaluator",
+     "stars": 2300,
+     "forks": 304
+    },
+    {
+     "ts": 16,
+     "repo": "Tencent/LoopForge",
+     "stars": 2500,
+     "forks": 313
+    },
+    {
+     "ts": 17,
+     "repo": "GoogleChrome/modern-web-guidance",
+     "stars": 5400,
+     "forks": 252
+    },
+    {
+     "ts": 18,
+     "repo": "obra/superpowers",
+     "stars": 3600,
+     "forks": 262
+    },
+    {
+     "ts": 19,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 4700,
+     "forks": 153
+    },
+    {
+     "ts": 20,
+     "repo": "ersinkoc/phonebox",
+     "stars": 2200,
+     "forks": 322
+    },
+    {
+     "ts": 21,
+     "repo": "getarcaneapp/arcane",
+     "stars": 1600,
+     "forks": 214
+    },
+    {
+     "ts": 22,
+     "repo": "pingdotgg/t3code",
+     "stars": 4300,
+     "forks": 501
+    },
+    {
+     "ts": 23,
+     "repo": "kajisho5/ffmpeg-skill",
+     "stars": 2200,
+     "forks": 240
+    },
+    {
+     "ts": 24,
+     "repo": "boykopovar/AnyPS5",
+     "stars": 2600,
+     "forks": 273
+    },
+    {
+     "ts": 25,
+     "repo": "ccch1mneyyy/dsh-Go",
+     "stars": 4000,
+     "forks": 221
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift (Today UTC) có hạng và tên 25 repo nhưng con số bên cạnh không nhãn và nhiều chỗ dính với số khác (vd 1.5k484, 81867, 805157), không xác nhận được điểm trendshift; không đưa vào.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-21",
+   "week": "2026-47",
+   "summary": "Top tuần 47 (6 ngày): BaaRai/ARTEX (Security) giữ #1 với +10.5k sao, elementalsouls/Claude-BugHunter (Security) #2, mdiri-ai/SoduWork lên #3; morluto/rea (Security) ở #8. Repo mới vào top: HKUDS/CLI-Anything, simplexai-labs/linger, jingyaogong/minimind, XiaoYouChR/Ghost-Downloader-3; không có repo Security mới. Top ngày lỗi: trang chủ trendshift chỉ trả mô tả, không có tên repo hay điểm (bản thử với tham số khác trả danh sách không khớp, bỏ qua).",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "BaaRai/ARTEX",
+     "stars": 10500,
+     "forks": 3600
+    },
+    {
+     "ts": 2,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 8700,
+     "forks": 746
+    },
+    {
+     "ts": 3,
+     "repo": "mdiri-ai/SoduWork",
+     "stars": 5300,
+     "forks": 346
+    },
+    {
+     "ts": 4,
+     "repo": "google-research/paper-orchestra",
+     "stars": 4700,
+     "forks": 559
+    },
+    {
+     "ts": 5,
+     "repo": "erkamyaman/rust-anything",
+     "stars": 6500,
+     "forks": 498
+    },
+    {
+     "ts": 6,
+     "repo": "boykopovar/AnyPS5",
+     "stars": 4900,
+     "forks": 569
+    },
+    {
+     "ts": 7,
+     "repo": "nexu-io/openmotion",
+     "stars": 4400,
+     "forks": 428
+    },
+    {
+     "ts": 8,
+     "repo": "morluto/rea",
+     "stars": 10200,
+     "forks": 2300
+    },
+    {
+     "ts": 9,
+     "repo": "dream-num/univer",
+     "stars": 5400,
+     "forks": 512
+    },
+    {
+     "ts": 10,
+     "repo": "mvanhorn/last30days-skill",
+     "stars": 3900,
+     "forks": 394
+    },
+    {
+     "ts": 11,
+     "repo": "Tencent/LoopForge",
+     "stars": 3900,
+     "forks": 462
+    },
+    {
+     "ts": 12,
+     "repo": "krisgfx9/Wireless-Device-Battery-Monitor",
+     "stars": 5100,
+     "forks": 436
+    },
+    {
+     "ts": 13,
+     "repo": "obra/superpowers",
+     "stars": 5200,
+     "forks": 402
+    },
+    {
+     "ts": 14,
+     "repo": "pingdotgg/t3code",
+     "stars": 7100,
+     "forks": 808
+    },
+    {
+     "ts": 15,
+     "repo": "ag-ui-protocol/ag-ui",
+     "stars": 3100,
+     "forks": 321
+    },
+    {
+     "ts": 16,
+     "repo": "ersinkoc/phonebox",
+     "stars": 3100,
+     "forks": 420
+    },
+    {
+     "ts": 17,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 6900,
+     "forks": 216
+    },
+    {
+     "ts": 18,
+     "repo": "HKUDS/CLI-Anything",
+     "stars": 2900,
+     "forks": 290
+    },
+    {
+     "ts": 19,
+     "repo": "kajisho5/ffmpeg-skill",
+     "stars": 3100,
+     "forks": 305
+    },
+    {
+     "ts": 20,
+     "repo": "libracoder/kiri",
+     "stars": 5500,
+     "forks": 257
+    },
+    {
+     "ts": 21,
+     "repo": "simplexai-labs/linger",
+     "stars": 2800,
+     "forks": 216
+    },
+    {
+     "ts": 22,
+     "repo": "Immortal-Protocols/lastbook",
+     "stars": 2700,
+     "forks": 311
+    },
+    {
+     "ts": 23,
+     "repo": "stablyai/orca",
+     "stars": 5700,
+     "forks": 425
+    },
+    {
+     "ts": 24,
+     "repo": "jingyaogong/minimind",
+     "stars": 2700,
+     "forks": 337
+    },
+    {
+     "ts": 25,
+     "repo": "XiaoYouChR/Ghost-Downloader-3",
+     "stars": 2600,
+     "forks": 117
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift chỉ trả mô tả, không có tên repo hay điểm; bản tải lại trả danh sách không khớp nên bỏ.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-22",
+   "week": "2026-47",
+   "summary": "Top tuần 47 (đủ 7 ngày): BaaRai/ARTEX (Security) giữ #1 với +11.9k sao, elementalsouls/Claude-BugHunter (Security) #2, morluto/rea (Security) xuống #9; repo mới vào top tuần: ItsNotRexed/Leonida (dự án biên dịch tĩnh GTA VI bản Xbox sang Windows, chưa chạy được) ở #6 và firecrawl/firecrawl. Top ngày lấy được lại sau nhiều ngày lỗi, phần lớn là repo mới (MROffice, zapret, Unlimited-OCR, opencomputer, a2ui…), cảnh báo jxy333967/jianxunyun chỉ là quảng cáo VPN; không có repo Security mới. 2 nguồn: Leonida, Claude-BugHunter, t3code, orca, firecrawl.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "BaaRai/ARTEX",
+     "stars": 11900,
+     "forks": 4000
+    },
+    {
+     "ts": 2,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 10300,
+     "forks": 880
+    },
+    {
+     "ts": 3,
+     "repo": "mdiri-ai/SoduWork",
+     "stars": 5700,
+     "forks": 393
+    },
+    {
+     "ts": 4,
+     "repo": "boykopovar/AnyPS5",
+     "stars": 5700,
+     "forks": 569
+    },
+    {
+     "ts": 5,
+     "repo": "erkamyaman/rust-anything",
+     "stars": 7200,
+     "forks": 559
+    },
+    {
+     "ts": 6,
+     "repo": "ItsNotRexed/Leonida",
+     "stars": 9000,
+     "forks": 0
+    },
+    {
+     "ts": 7,
+     "repo": "google-research/paper-orchestra",
+     "stars": 5000,
+     "forks": 559
+    },
+    {
+     "ts": 8,
+     "repo": "nexu-io/openmotion",
+     "stars": 4900,
+     "forks": 482
+    },
+    {
+     "ts": 9,
+     "repo": "morluto/rea",
+     "stars": 11400,
+     "forks": 2600
+    },
+    {
+     "ts": 10,
+     "repo": "mvanhorn/last30days-skill",
+     "stars": 4500,
+     "forks": 438
+    },
+    {
+     "ts": 11,
+     "repo": "pingdotgg/t3code",
+     "stars": 8900,
+     "forks": 992
+    },
+    {
+     "ts": 12,
+     "repo": "dream-num/univer",
+     "stars": 5600,
+     "forks": 524
+    },
+    {
+     "ts": 13,
+     "repo": "Tencent/LoopForge",
+     "stars": 4100,
+     "forks": 486
+    },
+    {
+     "ts": 14,
+     "repo": "krisgfx9/Wireless-Device-Battery-Monitor",
+     "stars": 5500,
+     "forks": 478
+    },
+    {
+     "ts": 15,
+     "repo": "obra/superpowers",
+     "stars": 5700,
+     "forks": 463
+    },
+    {
+     "ts": 16,
+     "repo": "HKUDS/CLI-Anything",
+     "stars": 3600,
+     "forks": 359
+    },
+    {
+     "ts": 17,
+     "repo": "ersinkoc/phonebox",
+     "stars": 3600,
+     "forks": 445
+    },
+    {
+     "ts": 18,
+     "repo": "kajisho5/ffmpeg-skill",
+     "stars": 3500,
+     "forks": 305
+    },
+    {
+     "ts": 19,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 7800,
+     "forks": 216
+    },
+    {
+     "ts": 20,
+     "repo": "stablyai/orca",
+     "stars": 6700,
+     "forks": 514
+    },
+    {
+     "ts": 21,
+     "repo": "firecrawl/firecrawl",
+     "stars": 4500,
+     "forks": 226
+    },
+    {
+     "ts": 22,
+     "repo": "simplexai-labs/linger",
+     "stars": 3300,
+     "forks": 270
+    },
+    {
+     "ts": 23,
+     "repo": "ag-ui-protocol/ag-ui",
+     "stars": 3300,
+     "forks": 344
+    },
+    {
+     "ts": 24,
+     "repo": "XiaoYouChR/Ghost-Downloader-3",
+     "stars": 3300,
+     "forks": 154
+    },
+    {
+     "ts": 25,
+     "repo": "jingyaogong/minimind",
+     "stars": 3100,
+     "forks": 401
+    }
+   ],
+   "daily": {
+    "ok": true,
+    "items": [
+     {
+      "ts": 1,
+      "repo": "ItsNotRexed/Leonida",
+      "score": 4200
+     },
+     {
+      "ts": 2,
+      "repo": "havenicec/google-qr-sms-helper",
+      "score": 639
+     },
+     {
+      "ts": 3,
+      "repo": "XinaTian/MROffice",
+      "score": 628
+     },
+     {
+      "ts": 4,
+      "repo": "shinyobjectz/raea",
+      "score": 510
+     },
+     {
+      "ts": 5,
+      "repo": "bol-van/zapret",
+      "score": 41415
+     },
+     {
+      "ts": 6,
+      "repo": "anefzaoui/misterdownloadmanager",
+      "score": 735
+     },
+     {
+      "ts": 7,
+      "repo": "baidu/Unlimited-OCR",
+      "score": 2808
+     },
+     {
+      "ts": 8,
+      "repo": "omonkeyz/xbox-emulator",
+      "score": 274
+     },
+     {
+      "ts": 9,
+      "repo": "bookwjitchieni1986/blender-ai-mcp-addon",
+      "score": 365
+     },
+     {
+      "ts": 10,
+      "repo": "EL4CTEO/fast-anything",
+      "score": 361
+     },
+     {
+      "ts": 11,
+      "repo": "jxy333967/jianxunyun",
+      "score": 254
+     },
+     {
+      "ts": 12,
+      "repo": "diggerhq/opencomputer",
+      "score": 2469
+     },
+     {
+      "ts": 13,
+      "repo": "pingdotgg/t3code",
+      "score": 95826
+     },
+     {
+      "ts": 14,
+      "repo": "Augani/openreel-video",
+      "score": 2327
+     },
+     {
+      "ts": 15,
+      "repo": "a2ui-project/a2ui",
+      "score": 2293
+     },
+     {
+      "ts": 16,
+      "repo": "swamimalode07/rare-ui",
+      "score": 2062
+     },
+     {
+      "ts": 17,
+      "repo": "atuizz/posewear",
+      "score": 286
+     },
+     {
+      "ts": 18,
+      "repo": "WhiteTowerAI/ohmygame",
+      "score": 191
+     },
+     {
+      "ts": 19,
+      "repo": "elementalsouls/Claude-BugHunter",
+      "score": 74517
+     },
+     {
+      "ts": 20,
+      "repo": "truelockmc/streambert",
+      "score": 17910
+     },
+     {
+      "ts": 21,
+      "repo": "deeplethe/sandstorm",
+      "score": 180
+     },
+     {
+      "ts": 22,
+      "repo": "R0Y00/Xbox2Windows",
+      "score": 210
+     },
+     {
+      "ts": 23,
+      "repo": "stablyai/orca",
+      "score": 46714
+     },
+     {
+      "ts": 24,
+      "repo": "firecrawl/firecrawl",
+      "score": 3879
+     },
+     {
+      "ts": 25,
+      "repo": "ShinMegamiBoson/lookatmyquant",
+      "score": 147
+     }
+    ]
+   }
+  },
+  {
+   "date": "2026-11-23",
+   "week": "2026-48",
+   "summary": "Tuần 48 mới chạy một ngày nên số sao/fork chỉ là mức tăng ngắn (trendshift không hiện fork ở nhiều repo, ghi 0; các số dính nhau như 83319, 668185 được tách theo suy luận). ItsNotRexed/Leonida dẫn đầu với +4k sao, t3code #2, Claude-BugHunter (Security) #5; BaaRai/ARTEX tụt xuống #16. Security mới: erkamyaman/safe-anything (#9, trình quét lỗ hổng Rust) và Hut-hzf/ung220z-tool (#22, lấy lại mật khẩu modem UNG220Z của chính mình). Repo mới khác: AFK-surf/xnulinux (chạy kernel macOS trong Linux), mobile-agent-testers, manju-laoli-skill, os6/nospeaker, xerj, autoclip, trina-ax. Top ngày lỗi: trang chủ trendshift chỉ trả mô tả, không có tên repo hay điểm; bản tải với tham số ?tab=daily trả danh sách hoàn toàn không khớp (bản cũ) nên bỏ.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "ItsNotRexed/Leonida",
+     "stars": 4000,
+     "forks": 0
+    },
+    {
+     "ts": 2,
+     "repo": "pingdotgg/t3code",
+     "stars": 1800,
+     "forks": 47
+    },
+    {
+     "ts": 3,
+     "repo": "AFK-surf/xnulinux",
+     "stars": 692,
+     "forks": 0
+    },
+    {
+     "ts": 4,
+     "repo": "pierridotite/mobile-agent-testers",
+     "stars": 583,
+     "forks": 0
+    },
+    {
+     "ts": 5,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 1000,
+     "forks": 24
+    },
+    {
+     "ts": 6,
+     "repo": "EL4CTEO/fast-anything",
+     "stars": 734,
+     "forks": 0
+    },
+    {
+     "ts": 7,
+     "repo": "lixiaoxiao9888-create/manju-laoli-skill",
+     "stars": 416,
+     "forks": 42
+    },
+    {
+     "ts": 8,
+     "repo": "havenicec/google-qr-sms-helper",
+     "stars": 797,
+     "forks": 0
+    },
+    {
+     "ts": 9,
+     "repo": "erkamyaman/safe-anything",
+     "stars": 256,
+     "forks": 0
+    },
+    {
+     "ts": 10,
+     "repo": "os6/nospeaker",
+     "stars": 447,
+     "forks": 0
+    },
+    {
+     "ts": 11,
+     "repo": "stablyai/orca",
+     "stars": 833,
+     "forks": 19
+    },
+    {
+     "ts": 12,
+     "repo": "thtbee/nectarlink",
+     "stars": 557,
+     "forks": 25
+    },
+    {
+     "ts": 13,
+     "repo": "morluto/rea",
+     "stars": 785,
+     "forks": 64
+    },
+    {
+     "ts": 14,
+     "repo": "XiaoYouChR/Ghost-Downloader-3",
+     "stars": 718,
+     "forks": 10
+    },
+    {
+     "ts": 15,
+     "repo": "XinaTian/MROffice",
+     "stars": 591,
+     "forks": 0
+    },
+    {
+     "ts": 16,
+     "repo": "BaaRai/ARTEX",
+     "stars": 668,
+     "forks": 185
+    },
+    {
+     "ts": 17,
+     "repo": "xerj-org/xerj",
+     "stars": 551,
+     "forks": 1
+    },
+    {
+     "ts": 18,
+     "repo": "zhouxiaoka/autoclip",
+     "stars": 612,
+     "forks": 20
+    },
+    {
+     "ts": 19,
+     "repo": "Ebony-Vinyl/dsh-our-free-model",
+     "stars": 668,
+     "forks": 22
+    },
+    {
+     "ts": 20,
+     "repo": "jingyaogong/minimind",
+     "stars": 538,
+     "forks": 14
+    },
+    {
+     "ts": 21,
+     "repo": "storytold/craft-anything",
+     "stars": 539,
+     "forks": 98
+    },
+    {
+     "ts": 22,
+     "repo": "Hut-hzf/ung220z-tool",
+     "stars": 136,
+     "forks": 0
+    },
+    {
+     "ts": 23,
+     "repo": "anefzaoui/misterdownloadmanager",
+     "stars": 494,
+     "forks": 36
+    },
+    {
+     "ts": 24,
+     "repo": "trina-app/trina-ax",
+     "stars": 145,
+     "forks": 0
+    },
+    {
+     "ts": 25,
+     "repo": "mattpocock/skills",
+     "stars": 478,
+     "forks": 15
+    }
+   ],
+   "daily": {
+    "ok": false,
+    "note": "Trang chủ trendshift chỉ trả mô tả, không có tên repo hay điểm; bản ?tab=daily trả danh sách cũ không khớp nên bỏ.",
+    "items": []
+   }
+  },
+  {
+   "date": "2026-11-24",
+   "week": "2026-48",
+   "summary": "Tuần 48 (2 ngày) bị làn sóng GTA VI/Xbox chiếm lĩnh: ItsNotRexed/Leonida giữ #1 với +19.1k sao, hai repo mới ivall/xcl (lớp tương thích chạy game Xbox trên Windows) và Marvisak/VIctory (thử chạy GTA VI trên PC) lên #2–#3, cùng trang theo dõi 4lwayz/portwatch-vi. Security mới: shirudo-dev/shirudo (nền tảng bảo mật Linux dựa trên BPF, #14 tuần, #4 ngày); Claude-BugHunter, ARTEX, morluto/rea vẫn trong top. Repo mới khác: Ladybird, gpui, gemini-api-cli, wechat-selkies, formal-math của Anthropic, crossdesk, agent-sim, cicada. Số dính nhau trên trendshift (Ladybird 96126, manju-laoli-skill 66683) được tách theo suy luận; nhiều điểm top ngày từ #11 trở đi bất thường (dạng 5 chữ số) được ghi nguyên văn.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "ItsNotRexed/Leonida",
+     "stars": 19100,
+     "forks": 387
+    },
+    {
+     "ts": 2,
+     "repo": "ivall/xcl",
+     "stars": 5900,
+     "forks": 3
+    },
+    {
+     "ts": 3,
+     "repo": "Marvisak/VIctory",
+     "stars": 5600,
+     "forks": 0
+    },
+    {
+     "ts": 4,
+     "repo": "AFK-surf/xnulinux",
+     "stars": 2700,
+     "forks": 0
+    },
+    {
+     "ts": 5,
+     "repo": "pingdotgg/t3code",
+     "stars": 4800,
+     "forks": 359
+    },
+    {
+     "ts": 6,
+     "repo": "Hut-hzf/ung220z-tool",
+     "stars": 1700,
+     "forks": 29
+    },
+    {
+     "ts": 7,
+     "repo": "os6/nospeaker",
+     "stars": 1200,
+     "forks": 29
+    },
+    {
+     "ts": 8,
+     "repo": "pierridotite/mobile-agent-testers",
+     "stars": 1100,
+     "forks": 55
+    },
+    {
+     "ts": 9,
+     "repo": "nickrunning/wechat-selkies",
+     "stars": 1100,
+     "forks": 147
+    },
+    {
+     "ts": 10,
+     "repo": "google-gemini/gemini-api-cli",
+     "stars": 1100,
+     "forks": 0
+    },
+    {
+     "ts": 11,
+     "repo": "4lwayz/portwatch-vi",
+     "stars": 1400,
+     "forks": 0
+    },
+    {
+     "ts": 12,
+     "repo": "LadybirdBrowser/ladybird",
+     "stars": 961,
+     "forks": 26
+    },
+    {
+     "ts": 13,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 2800,
+     "forks": 159
+    },
+    {
+     "ts": 14,
+     "repo": "shirudo-dev/shirudo",
+     "stars": 1100,
+     "forks": 0
+    },
+    {
+     "ts": 15,
+     "repo": "EL4CTEO/fast-anything",
+     "stars": 1600,
+     "forks": 54
+    },
+    {
+     "ts": 16,
+     "repo": "zed-industries/gpui",
+     "stars": 1000,
+     "forks": 0
+    },
+    {
+     "ts": 17,
+     "repo": "stablyai/orca",
+     "stars": 2200,
+     "forks": 117
+    },
+    {
+     "ts": 18,
+     "repo": "havenicec/google-qr-sms-helper",
+     "stars": 1800,
+     "forks": 99
+    },
+    {
+     "ts": 19,
+     "repo": "morluto/rea",
+     "stars": 2300,
+     "forks": 407
+    },
+    {
+     "ts": 20,
+     "repo": "XiaoYouChR/Ghost-Downloader-3",
+     "stars": 1800,
+     "forks": 84
+    },
+    {
+     "ts": 21,
+     "repo": "BaaRai/ARTEX",
+     "stars": 2200,
+     "forks": 185
+    },
+    {
+     "ts": 22,
+     "repo": "zhouxiaoka/autoclip",
+     "stars": 1600,
+     "forks": 105
+    },
+    {
+     "ts": 23,
+     "repo": "XinaTian/MROffice",
+     "stars": 1400,
+     "forks": 77
+    },
+    {
+     "ts": 24,
+     "repo": "lixiaoxiao9888-create/manju-laoli-skill",
+     "stars": 666,
+     "forks": 83
+    },
+    {
+     "ts": 25,
+     "repo": "ksjhk/api",
+     "stars": 560,
+     "forks": 0
+    }
+   ],
+   "daily": {
+    "ok": true,
+    "items": [
+     {
+      "ts": 1,
+      "repo": "ivall/xcl",
+      "score": 4700
+     },
+     {
+      "ts": 2,
+      "repo": "Marvisak/VIctory",
+      "score": 5600
+     },
+     {
+      "ts": 3,
+      "repo": "4lwayz/portwatch-vi",
+      "score": 1100
+     },
+     {
+      "ts": 4,
+      "repo": "shirudo-dev/shirudo",
+      "score": 926
+     },
+     {
+      "ts": 5,
+      "repo": "Hut-hzf/ung220z-tool",
+      "score": 847
+     },
+     {
+      "ts": 6,
+      "repo": "zed-industries/gpui",
+      "score": 794
+     },
+     {
+      "ts": 7,
+      "repo": "AFK-surf/xnulinux",
+      "score": 803
+     },
+     {
+      "ts": 8,
+      "repo": "XinaTian/MROffice",
+      "score": 755
+     },
+     {
+      "ts": 9,
+      "repo": "google-gemini/gemini-api-cli",
+      "score": 545
+     },
+     {
+      "ts": 10,
+      "repo": "ksjhk/api",
+      "score": 523
+     },
+     {
+      "ts": 11,
+      "repo": "LadybirdBrowser/ladybird",
+      "score": 5167
+     },
+     {
+      "ts": 12,
+      "repo": "nickrunning/wechat-selkies",
+      "score": 50843
+     },
+     {
+      "ts": 13,
+      "repo": "pingdotgg/t3code",
+      "score": 1700
+     },
+     {
+      "ts": 14,
+      "repo": "zhouxiaoka/autoclip",
+      "score": 61420
+     },
+     {
+      "ts": 15,
+      "repo": "kunkundi/crossdesk",
+      "score": 46120
+     },
+     {
+      "ts": 16,
+      "repo": "Developing-Gamer/agent-sim",
+      "score": 309
+     },
+     {
+      "ts": 17,
+      "repo": "deterministic-machines/deslop-please",
+      "score": 296
+     },
+     {
+      "ts": 18,
+      "repo": "XiaoYouChR/Ghost-Downloader-3",
+      "score": 61514
+     },
+     {
+      "ts": 19,
+      "repo": "HKUDS/CLI-Anything",
+      "score": 61027
+     },
+     {
+      "ts": 20,
+      "repo": "wquguru/cicada",
+      "score": 288
+     },
+     {
+      "ts": 21,
+      "repo": "stablyai/orca",
+      "score": 72712
+     },
+     {
+      "ts": 22,
+      "repo": "anthropics/formal-math",
+      "score": 25521
+     },
+     {
+      "ts": 23,
+      "repo": "havenicec/google-qr-sms-helper",
+      "score": 525
+     },
+     {
+      "ts": 24,
+      "repo": "wzyn20051216/solidworks-automation-skill",
+      "score": 24215
+     },
+     {
+      "ts": 25,
+      "repo": "alirezadir/AIMLInterviews",
+      "score": 236
+     }
+    ]
+   }
+  },
+  {
+   "date": "2026-11-25",
+   "week": "2026-48",
+   "summary": "Tuần 48 vẫn là làn sóng GTA VI/Xbox: ItsNotRexed/Leonida giữ #1 (+19.1k sao), xcl (nay chuyển sang xcl-dev/xcl, vẫn ghi theo ivall/xcl) và Marvisak/VIctory tăng mạnh; top ngày có thêm Zettrox/ztrx (chạy bản Xbox của GTA VI trên PC NVIDIA, #1 ngày) và ubiquitarianism/leonida (bản tiếp nối Leonida). Không có repo Security mới; shirudo, Claude-BugHunter, ARTEX, morluto/rea vẫn trong top tuần. Repo mới khác: openai/math (721 bản thảo toán do model OpenAI tạo), cathrynlavery/diagram-design, Roam-Control, VioletToolBox, ai-pose-gallery-zh, Antigravity-Chinese-Localization, kurocat và crhywun/g1-acq (module sửa giá Google One, có cảnh báo). Điểm top ngày dính số trên trendshift (orca 1.1k33, t3code 1.3k243) ghi theo phần đầu; các điểm 5 chữ số bất thường ghi nguyên văn.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "ItsNotRexed/Leonida",
+     "stars": 19100,
+     "forks": 387
+    },
+    {
+     "ts": 2,
+     "repo": "ivall/xcl",
+     "stars": 7800,
+     "forks": 870
+    },
+    {
+     "ts": 3,
+     "repo": "Marvisak/VIctory",
+     "stars": 9600,
+     "forks": 1400
+    },
+    {
+     "ts": 4,
+     "repo": "AFK-surf/xnulinux",
+     "stars": 3600,
+     "forks": 129
+    },
+    {
+     "ts": 5,
+     "repo": "pingdotgg/t3code",
+     "stars": 7100,
+     "forks": 1200
+    },
+    {
+     "ts": 6,
+     "repo": "4lwayz/portwatch-vi",
+     "stars": 3100,
+     "forks": 50
+    },
+    {
+     "ts": 7,
+     "repo": "Hut-hzf/ung220z-tool",
+     "stars": 2300,
+     "forks": 408
+    },
+    {
+     "ts": 8,
+     "repo": "google-gemini/gemini-api-cli",
+     "stars": 2200,
+     "forks": 62
+    },
+    {
+     "ts": 9,
+     "repo": "shirudo-dev/shirudo",
+     "stars": 1900,
+     "forks": 125
+    },
+    {
+     "ts": 10,
+     "repo": "LadybirdBrowser/ladybird",
+     "stars": 1700,
+     "forks": 84
+    },
+    {
+     "ts": 11,
+     "repo": "stablyai/orca",
+     "stars": 4200,
+     "forks": 249
+    },
+    {
+     "ts": 12,
+     "repo": "pierridotite/mobile-agent-testers",
+     "stars": 1600,
+     "forks": 119
+    },
+    {
+     "ts": 13,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 4400,
+     "forks": 289
+    },
+    {
+     "ts": 14,
+     "repo": "os6/nospeaker",
+     "stars": 1400,
+     "forks": 64
+    },
+    {
+     "ts": 15,
+     "repo": "nickrunning/wechat-selkies",
+     "stars": 1300,
+     "forks": 217
+    },
+    {
+     "ts": 16,
+     "repo": "zed-industries/gpui",
+     "stars": 1800,
+     "forks": 14
+    },
+    {
+     "ts": 17,
+     "repo": "XinaTian/MROffice",
+     "stars": 2400,
+     "forks": 167
+    },
+    {
+     "ts": 18,
+     "repo": "morluto/rea",
+     "stars": 3700,
+     "forks": 665
+    },
+    {
+     "ts": 19,
+     "repo": "havenicec/google-qr-sms-helper",
+     "stars": 2500,
+     "forks": 258
+    },
+    {
+     "ts": 20,
+     "repo": "BaaRai/ARTEX",
+     "stars": 3700,
+     "forks": 877
+    },
+    {
+     "ts": 21,
+     "repo": "XiaoYouChR/Ghost-Downloader-3",
+     "stars": 2700,
+     "forks": 149
+    },
+    {
+     "ts": 22,
+     "repo": "xerj-org/xerj",
+     "stars": 2000,
+     "forks": 111
+    },
+    {
+     "ts": 23,
+     "repo": "zhouxiaoka/autoclip",
+     "stars": 2400,
+     "forks": 166
+    },
+    {
+     "ts": 24,
+     "repo": "EL4CTEO/fast-anything",
+     "stars": 1900,
+     "forks": 140
+    },
+    {
+     "ts": 25,
+     "repo": "HKUDS/CLI-Anything",
+     "stars": 2500,
+     "forks": 222
+    }
+   ],
+   "daily": {
+    "ok": true,
+    "items": [
+     {
+      "ts": 1,
+      "repo": "Zettrox/ztrx",
+      "score": 1000
+     },
+     {
+      "ts": 2,
+      "repo": "crhywun/g1-acq",
+      "score": 489
+     },
+     {
+      "ts": 3,
+      "repo": "stablyai/orca",
+      "score": 1100
+     },
+     {
+      "ts": 4,
+      "repo": "XinaTian/MROffice",
+      "score": 710
+     },
+     {
+      "ts": 5,
+      "repo": "openai/math",
+      "score": 39216
+     },
+     {
+      "ts": 6,
+      "repo": "anhao/ai-pose-gallery-zh",
+      "score": 448
+     },
+     {
+      "ts": 7,
+      "repo": "antigravity-cn-community/Antigravity-Chinese-Localization",
+      "score": 3239
+     },
+     {
+      "ts": 8,
+      "repo": "google-gemini/gemini-api-cli",
+      "score": 432
+     },
+     {
+      "ts": 9,
+      "repo": "seanhowarthdev/Roam-Control",
+      "score": 27438
+     },
+     {
+      "ts": 10,
+      "repo": "Smart-Paocai/VioletToolBox",
+      "score": 27123
+     },
+     {
+      "ts": 11,
+      "repo": "pingdotgg/t3code",
+      "score": 1300
+     },
+     {
+      "ts": 12,
+      "repo": "qianyiai/kurocat",
+      "score": 265
+     },
+     {
+      "ts": 13,
+      "repo": "cathrynlavery/diagram-design",
+      "score": 53611
+     },
+     {
+      "ts": 14,
+      "repo": "zhouxiaoka/autoclip",
+      "score": 54616
+     },
+     {
+      "ts": 15,
+      "repo": "HKUDS/CLI-Anything",
+      "score": 57510
+     },
+     {
+      "ts": 16,
+      "repo": "ubiquitarianism/leonida",
+      "score": 248
+     },
+     {
+      "ts": 17,
+      "repo": "jingyaogong/minimind",
+      "score": 52221
+     },
+     {
+      "ts": 18,
+      "repo": "XiaoYouChR/Ghost-Downloader-3",
+      "score": 5506
+     },
+     {
+      "ts": 19,
+      "repo": "Marvisak/VIctory",
+      "score": 689
+     },
+     {
+      "ts": 20,
+      "repo": "firecrawl/firecrawl",
+      "score": 5575
+     },
+     {
+      "ts": 21,
+      "repo": "mvanhorn/last30days-skill",
+      "score": 51511
+     },
+     {
+      "ts": 22,
+      "repo": "4lwayz/portwatch-vi",
+      "score": 457
+     },
+     {
+      "ts": 23,
+      "repo": "kunkundi/crossdesk",
+      "score": 39911
+     },
+     {
+      "ts": 24,
+      "repo": "amosblomqvist/learnharness",
+      "score": 358
+     },
+     {
+      "ts": 25,
+      "repo": "havenicec/google-qr-sms-helper",
+      "score": 506
+     }
+    ]
+   }
+  },
+  {
+   "date": "2026-11-26",
+   "week": "2026-48",
+   "summary": "Tuần 48 vẫn do làn sóng GTA VI/Xbox dẫn đầu: ItsNotRexed/Leonida giữ #1 (+19.1k sao), xcl (ghi theo ivall/xcl) và Marvisak/VIctory theo sau; top ngày có thêm bản fork avatarmanz/VIctory-7900XTX cho card AMD. Hệ sinh thái Antigravity nổi lên với RMvdesi/obsidian-prism (#1 ngày, vào luôn top tuần #23) và WhiteBr1ck/agy-powertools. Không có repo Security mới; Claude-BugHunter, shirudo, ARTEX, morluto/rea, ung220z-tool vẫn trong top tuần. Repo mới khác: jub0t/Concat, alesha-pro/llm.asm (LLM viết bằng assembly), lsernau/grh-lean (tự nhận chứng minh Giả thuyết Riemann tổng quát bằng Lean, chưa được thẩm định), openset-llm, magnitude, superdesigndev/treg, Luna-Translator, Tech-OA-Interview-Questions, OpenStock. Điểm orca dính số trên trendshift (1.4k34) ghi theo phần đầu; các điểm 5 chữ số bất thường ghi nguyên văn.",
+   "weekly": [
+    {
+     "ts": 1,
+     "repo": "ItsNotRexed/Leonida",
+     "stars": 19100,
+     "forks": 387
+    },
+    {
+     "ts": 2,
+     "repo": "ivall/xcl",
+     "stars": 8100,
+     "forks": 1100
+    },
+    {
+     "ts": 3,
+     "repo": "Marvisak/VIctory",
+     "stars": 10600,
+     "forks": 1900
+    },
+    {
+     "ts": 4,
+     "repo": "4lwayz/portwatch-vi",
+     "stars": 4700,
+     "forks": 90
+    },
+    {
+     "ts": 5,
+     "repo": "pingdotgg/t3code",
+     "stars": 8700,
+     "forks": 2000
+    },
+    {
+     "ts": 6,
+     "repo": "AFK-surf/xnulinux",
+     "stars": 4000,
+     "forks": 173
+    },
+    {
+     "ts": 7,
+     "repo": "stablyai/orca",
+     "stars": 6400,
+     "forks": 389
+    },
+    {
+     "ts": 8,
+     "repo": "Hut-hzf/ung220z-tool",
+     "stars": 2800,
+     "forks": 497
+    },
+    {
+     "ts": 9,
+     "repo": "google-gemini/gemini-api-cli",
+     "stars": 2900,
+     "forks": 112
+    },
+    {
+     "ts": 10,
+     "repo": "elementalsouls/Claude-BugHunter",
+     "stars": 6000,
+     "forks": 417
+    },
+    {
+     "ts": 11,
+     "repo": "shirudo-dev/shirudo",
+     "stars": 2100,
+     "forks": 192
+    },
+    {
+     "ts": 12,
+     "repo": "LadybirdBrowser/ladybird",
+     "stars": 2000,
+     "forks": 109
+    },
+    {
+     "ts": 13,
+     "repo": "BaaRai/ARTEX",
+     "stars": 5200,
+     "forks": 1400
+    },
+    {
+     "ts": 14,
+     "repo": "pierridotite/mobile-agent-testers",
+     "stars": 1900,
+     "forks": 159
+    },
+    {
+     "ts": 15,
+     "repo": "XinaTian/MROffice",
+     "stars": 3100,
+     "forks": 243
+    },
+    {
+     "ts": 16,
+     "repo": "morluto/rea",
+     "stars": 5000,
+     "forks": 951
+    },
+    {
+     "ts": 17,
+     "repo": "havenicec/google-qr-sms-helper",
+     "stars": 3300,
+     "forks": 328
+    },
+    {
+     "ts": 18,
+     "repo": "XiaoYouChR/Ghost-Downloader-3",
+     "stars": 3600,
+     "forks": 193
+    },
+    {
+     "ts": 19,
+     "repo": "zhouxiaoka/autoclip",
+     "stars": 3200,
+     "forks": 223
+    },
+    {
+     "ts": 20,
+     "repo": "cathrynlavery/diagram-design",
+     "stars": 3200,
+     "forks": 165
+    },
+    {
+     "ts": 21,
+     "repo": "zed-industries/gpui",
+     "stars": 2200,
+     "forks": 21
+    },
+    {
+     "ts": 22,
+     "repo": "kunkundi/crossdesk",
+     "stars": 2200,
+     "forks": 261
+    },
+    {
+     "ts": 23,
+     "repo": "RMvdesi/obsidian-prism",
+     "stars": 1600,
+     "forks": 18
+    },
+    {
+     "ts": 24,
+     "repo": "os6/nospeaker",
+     "stars": 1500,
+     "forks": 78
+    },
+    {
+     "ts": 25,
+     "repo": "HKUDS/CLI-Anything",
+     "stars": 3300,
+     "forks": 299
+    }
+   ],
+   "daily": {
+    "ok": true,
+    "items": [
+     {
+      "ts": 1,
+      "repo": "RMvdesi/obsidian-prism",
+      "score": 833
+     },
+     {
+      "ts": 2,
+      "repo": "jub0t/Concat",
+      "score": 74075
+     },
+     {
+      "ts": 3,
+      "repo": "alesha-pro/llm.asm",
+      "score": 705
+     },
+     {
+      "ts": 4,
+      "repo": "stablyai/orca",
+      "score": 1400
+     },
+     {
+      "ts": 5,
+      "repo": "lsernau/grh-lean",
+      "score": 561
+     },
+     {
+      "ts": 6,
+      "repo": "opensetlabs/openset-llm",
+      "score": 540
+     },
+     {
+      "ts": 7,
+      "repo": "4lwayz/portwatch-vi",
+      "score": 760
+     },
+     {
+      "ts": 8,
+      "repo": "antigravity-cn-community/Antigravity-Chinese-Localization",
+      "score": 42512
+     },
+     {
+      "ts": 9,
+      "repo": "WhiteBr1ck/agy-powertools",
+      "score": 344
+     },
+     {
+      "ts": 10,
+      "repo": "avatarmanz/VIctory-7900XTX",
+      "score": 433
+     },
+     {
+      "ts": 11,
+      "repo": "superdesigndev/treg",
+      "score": 29315
+     },
+     {
+      "ts": 12,
+      "repo": "magnitudedev/magnitude",
+      "score": 2836
+     },
+     {
+      "ts": 13,
+      "repo": "XinaTian/MROffice",
+      "score": 585
+     },
+     {
+      "ts": 14,
+      "repo": "qianyiai/kurocat",
+      "score": 288
+     },
+     {
+      "ts": 15,
+      "repo": "VUILabsAI/Luna-Translator",
+      "score": 304
+     },
+     {
+      "ts": 16,
+      "repo": "perixtar/Tech-OA-Interview-Questions",
+      "score": 227
+     },
+     {
+      "ts": 17,
+      "repo": "seanhowarthdev/Roam-Control",
+      "score": 23534
+     },
+     {
+      "ts": 18,
+      "repo": "google-gemini/gemini-api-cli",
+      "score": 417
+     },
+     {
+      "ts": 19,
+      "repo": "Open-Dev-Society/OpenStock",
+      "score": 2099
+     },
+     {
+      "ts": 20,
+      "repo": "kunkundi/crossdesk",
+      "score": 41025
+     },
+     {
+      "ts": 21,
+      "repo": "cathrynlavery/diagram-design",
+      "score": 47314
+     },
+     {
+      "ts": 22,
+      "repo": "XiaoYouChR/Ghost-Downloader-3",
+      "score": 50015
+     },
+     {
+      "ts": 23,
+      "repo": "zhouxiaoka/autoclip",
+      "score": 48310
+     },
+     {
+      "ts": 24,
+      "repo": "Hut-hzf/ung220z-tool",
+      "score": 373
+     },
+     {
+      "ts": 25,
+      "repo": "jingyaogong/minimind",
+      "score": 44214
+     }
+    ]
+   }
+  }
+ ],
+ "gh": {
+  "0sec-labs/0": {
+   "s": 1421,
+   "f": 187,
+   "d": "2026-11-17",
+   "ps": 1360,
+   "pd": "2026-11-15"
+  },
+  "BryceYuuu/RUN": {
+   "s": 5073,
+   "f": 351,
+   "d": "2026-11-26",
+   "ps": 5044,
+   "pd": "2026-11-24"
+  },
+  "D4Vinci/Scrapling": {
+   "s": 105433,
+   "f": 11036,
+   "d": "2026-11-24",
+   "ps": 105168,
+   "pd": "2026-11-23"
+  },
+  "Djihads80/Eglantine": {
+   "s": 6066,
+   "f": 661,
+   "d": "2026-11-17",
+   "ps": 5987,
+   "pd": "2026-11-15"
+  },
+  "Donchitos/Claude-Code-Game-Studios": {
+   "s": 40965,
+   "f": 5382,
+   "d": "2026-11-26",
+   "ps": 40872,
+   "pd": "2026-11-25"
+  },
+  "Ebony-Vinyl/dsh-our-free-model": {
+   "s": 87725,
+   "f": 2483,
+   "d": "2026-11-26",
+   "ps": 86734,
+   "pd": "2026-11-25"
+  },
+  "FluentRead/FluentRead": {
+   "s": 10991,
+   "f": 632,
+   "d": "2026-11-17",
+   "ps": 10890,
+   "pd": "2026-11-15"
+  },
+  "KKKKhazix/agent-autoloop": {
+   "s": 5763,
+   "f": 1061,
+   "d": "2026-11-17",
+   "ps": 5395,
+   "pd": "2026-11-15"
+  },
+  "Minireel/HGhub": {
+   "s": 9342,
+   "f": 7688,
+   "d": "2026-11-16",
+   "ps": 8894,
+   "pd": "2026-11-15"
+  },
+  "OpenMontageInc/OpenMontage": {
+   "s": 81175,
+   "f": 10998,
+   "d": "2026-11-17",
+   "ps": 80549,
+   "pd": "2026-11-15"
+  },
+  "OpenSelena/omniget": {
+   "s": 6230,
+   "f": 808,
+   "d": "2026-11-16",
+   "ps": 6166,
+   "pd": "2026-11-15"
+  },
+  "Ray-lea/Argus": {
+   "s": 1855,
+   "f": 82,
+   "d": "2026-11-17",
+   "ps": 1616,
+   "pd": "2026-11-15"
+  },
+  "RunanywhereAI/trnrt": {
+   "s": 1588,
+   "f": 19,
+   "d": "2026-11-17",
+   "ps": 1586,
+   "pd": "2026-11-15"
+  },
+  "Usagi-org/ai-goofish-monitor": {
+   "s": 20866,
+   "f": 3344,
+   "d": "2026-11-26",
+   "ps": 20804,
+   "pd": "2026-11-25"
+  },
+  "Verlintas/NOIR": {
+   "s": 3615,
+   "f": 319,
+   "d": "2026-11-17",
+   "ps": 3495,
+   "pd": "2026-11-15"
+  },
+  "ZhuLinsen/daily_stock_analysis": {
+   "s": 72683,
+   "f": 57634,
+   "d": "2026-11-16",
+   "ps": 72369,
+   "pd": "2026-11-15"
+  },
+  "addyosmani/agent-skills": {
+   "s": 120520,
+   "f": 12538,
+   "d": "2026-11-26",
+   "ps": 120324,
+   "pd": "2026-11-25"
+  },
+  "agentclientprotocol/codex-acp": {
+   "s": 581,
+   "f": 208,
+   "d": "2026-11-17",
+   "ps": 575,
+   "pd": "2026-11-15"
+  },
+  "amosblomqvist/learnharness": {
+   "s": 10376,
+   "f": 1366,
+   "d": "2026-11-19",
+   "ps": 9472,
+   "pd": "2026-11-15"
+  },
+  "anefzaoui/misterdownloadmanager": {
+   "s": 18364,
+   "f": 1568,
+   "d": "2026-11-26",
+   "ps": 17591,
+   "pd": "2026-11-24"
+  },
+  "anomalyco/hex": {
+   "s": 7013,
+   "f": 453,
+   "d": "2026-11-16",
+   "ps": 6772,
+   "pd": "2026-11-15"
+  },
+  "anomalyco/rune": {
+   "s": 7381,
+   "f": 301,
+   "d": "2026-11-17",
+   "ps": 7181,
+   "pd": "2026-11-15"
+  },
+  "aws/aws-emulator": {
+   "s": 10139,
+   "f": 505,
+   "d": "2026-11-26",
+   "ps": 10022,
+   "pd": "2026-11-24"
+  },
+  "benjitaylor/skills": {
+   "s": 3793,
+   "f": 251,
+   "d": "2026-11-19",
+   "ps": 3323,
+   "pd": "2026-11-15"
+  },
+  "bicho-fyi/bicho": {
+   "s": 212,
+   "f": 210,
+   "d": "2026-11-19",
+   "ps": 183,
+   "pd": "2026-11-15"
+  },
+  "ccch1mneyyy/dsh-Go": {
+   "s": 27778,
+   "f": 1334,
+   "d": "2026-11-19",
+   "ps": 24380,
+   "pd": "2026-11-16"
+  },
+  "deepseek-ai/deepseek-harness": {
+   "s": 284893,
+   "f": 35411,
+   "d": "2026-11-21",
+   "ps": 281239,
+   "pd": "2026-11-15"
+  },
+  "deepseek-ai/dsh-superagent-prototype": {
+   "s": 24642,
+   "f": 3097,
+   "d": "2026-11-26",
+   "ps": 24550,
+   "pd": "2026-11-25"
+  },
+  "edenfunf/reelmimic": {
+   "s": 2057,
+   "f": 103,
+   "d": "2026-11-19",
+   "ps": 1975,
+   "pd": "2026-11-15"
+  },
+  "expo/exact": {
+   "s": 4390,
+   "f": 116,
+   "d": "2026-11-16",
+   "ps": 4232,
+   "pd": "2026-11-15"
+  },
+  "floci-io/floci": {
+   "s": 31816,
+   "f": 3504,
+   "d": "2026-11-16",
+   "ps": 31749,
+   "pd": "2026-11-15"
+  },
+  "google-deepmind/mujoco": {
+   "s": 18312,
+   "f": 2220,
+   "d": "2026-11-19",
+   "ps": 18006,
+   "pd": "2026-11-15"
+  },
+  "govijr/terminal-mac": {
+   "s": 2907,
+   "f": 208,
+   "d": "2026-11-21",
+   "ps": 2747,
+   "pd": "2026-11-15"
+  },
+  "h4ckf0r0day/obscura": {
+   "s": 37451,
+   "f": 2989,
+   "d": "2026-11-26",
+   "ps": 37315,
+   "pd": "2026-11-25"
+  },
+  "haydenschmitty/floorplan": {
+   "s": 4906,
+   "f": 410,
+   "d": "2026-11-19",
+   "ps": 4414,
+   "pd": "2026-11-15"
+  },
+  "huamidev/GestaltX": {
+   "s": 7813,
+   "f": 2676,
+   "d": "2026-11-16",
+   "ps": 7664,
+   "pd": "2026-11-15"
+  },
+  "morluto/rea": {
+   "s": 479119,
+   "f": 116509,
+   "d": "2026-11-26",
+   "ps": 477820,
+   "pd": "2026-11-25"
+  },
+  "patch-gg/pixelfx": {
+   "s": 7669,
+   "f": 1003,
+   "d": "2026-11-16",
+   "ps": 7524,
+   "pd": "2026-11-15"
+  },
+  "patchy631/ai-engineering-hub": {
+   "s": 42100,
+   "f": 6727,
+   "d": "2026-11-24",
+   "ps": 42077,
+   "pd": "2026-11-23"
+  },
+  "pingdotgg/t3code": {
+   "s": 80252,
+   "f": 14174,
+   "d": "2026-11-26",
+   "ps": 78680,
+   "pd": "2026-11-25"
+  },
+  "s1dashu/quiet-md": {
+   "s": 1899,
+   "f": 165,
+   "d": "2026-11-16",
+   "ps": 1871,
+   "pd": "2026-11-15"
+  },
+  "shadcn/improve": {
+   "s": 12101,
+   "f": 492,
+   "d": "2026-11-21",
+   "ps": 11911,
+   "pd": "2026-11-15"
+  },
+  "sherlock-project/sherlock": {
+   "s": 116698,
+   "f": 13321,
+   "d": "2026-11-24",
+   "ps": 116070,
+   "pd": "2026-11-23"
+  },
+  "shinyobjectz/raea": {
+   "s": 3688,
+   "f": 278,
+   "d": "2026-11-22",
+   "ps": 2832,
+   "pd": "2026-11-21"
+  },
+  "storytold/craft-anything": {
+   "s": 42519,
+   "f": 8400,
+   "d": "2026-11-24",
+   "ps": 41745,
+   "pd": "2026-11-23"
+  },
+  "tangerineturtle1/NX2navi": {
+   "s": 4344,
+   "f": 350,
+   "d": "2026-11-21",
+   "ps": 4143,
+   "pd": "2026-11-15"
+  },
+  "thedotmack/claude-mem": {
+   "s": 119433,
+   "f": 10378,
+   "d": "2026-11-24",
+   "ps": 119199,
+   "pd": "2026-11-23"
+  },
+  "thtbee/nectarlink": {
+   "s": 5887,
+   "f": 479,
+   "d": "2026-11-23",
+   "ps": 5074,
+   "pd": "2026-11-21"
+  },
+  "vercel-labs/agent-browser": {
+   "s": 53150,
+   "f": 3719,
+   "d": "2026-11-21",
+   "ps": 51310,
+   "pd": "2026-11-15"
+  },
+  "we-promise/sure": {
+   "s": 15856,
+   "f": 1396,
+   "d": "2026-11-16",
+   "ps": 15515,
+   "pd": "2026-11-15"
+  },
+  "yetone/magpie": {
+   "s": 39667,
+   "f": 3620,
+   "d": "2026-11-21",
+   "ps": 36650,
+   "pd": "2026-11-15"
+  },
+  "zortos293/Lichii": {
+   "s": 9933,
+   "f": 1585,
+   "d": "2026-11-21",
+   "ps": 9232,
+   "pd": "2026-11-15"
+  },
+  "vercel-labs/agent-desktop": {
+   "s": 26258,
+   "f": 1974,
+   "d": "2026-11-23",
+   "ps": 25868,
+   "pd": "2026-11-21"
+  },
+  "mromidev/claude-animated-shorts": {
+   "s": 4759,
+   "f": 984,
+   "d": "2026-11-24",
+   "ps": 4638,
+   "pd": "2026-11-23"
+  },
+  "cloudflare/security-audit-skill": {
+   "s": 78552,
+   "f": 5315,
+   "d": "2026-11-26",
+   "ps": 77720,
+   "pd": "2026-11-24"
+  },
+  "hoochanlon/fq-book": {
+   "s": 9314,
+   "f": 1838,
+   "d": "2026-11-26",
+   "ps": 9288,
+   "pd": "2026-11-24"
+  },
+  "heydamir/unslop": {
+   "s": 21949,
+   "f": 1368,
+   "d": "2026-11-26",
+   "ps": 21058,
+   "pd": "2026-11-24"
+  },
+  "meta/astryx": {
+   "s": 33243,
+   "f": 2596,
+   "d": "2026-11-26",
+   "ps": 32734,
+   "pd": "2026-11-24"
+  },
+  "stablyai/orca": {
+   "s": 139428,
+   "f": 8926,
+   "d": "2026-11-26",
+   "ps": 135241,
+   "pd": "2026-11-24"
+  },
+  "GoogleChrome/modern-web-guidance": {
+   "s": 26459,
+   "f": 1135,
+   "d": "2026-11-26",
+   "ps": 25716,
+   "pd": "2026-11-24"
+  },
+  "janestreet/agent_skills": {
+   "s": 9302,
+   "f": 631,
+   "d": "2026-11-16",
+   "ps": 8765,
+   "pd": "2026-11-15"
+  },
+  "GoogleChrome/modern-web-guidance-src": {
+   "s": 7696,
+   "f": 682,
+   "d": "2026-11-16",
+   "ps": 6521,
+   "pd": "2026-11-15"
+  },
+  "Lee-xeo/Claude-Cage": {
+   "s": 5973,
+   "f": 682,
+   "d": "2026-11-16",
+   "ps": 5603,
+   "pd": "2026-11-15"
+  },
+  "anthropics/skills": {
+   "s": 200778,
+   "f": 23480,
+   "d": "2026-11-26",
+   "ps": 200235,
+   "pd": "2026-11-25"
+  },
+  "libracoder/kiri": {
+   "s": 11853,
+   "f": 559,
+   "d": "2026-11-21",
+   "ps": 9609,
+   "pd": "2026-11-17"
+  },
+  "jhaizhou-ops/S2Arm": {
+   "s": 3093,
+   "f": 554,
+   "d": "2026-11-15"
+  },
+  "l0ng-ai/openidea": {
+   "s": 9023,
+   "f": 829,
+   "d": "2026-11-15"
+  },
+  "NVIDIA/auto-ontology": {
+   "s": 12938,
+   "f": 1088,
+   "d": "2026-11-15"
+  },
+  "wangzan101/Mika": {
+   "s": 8807,
+   "f": 2005,
+   "d": "2026-11-16",
+   "ps": 8670,
+   "pd": "2026-11-15"
+  },
+  "modelflare-ai/AnyModelBot": {
+   "s": 3962,
+   "f": 59,
+   "d": "2026-11-15"
+  },
+  "caru-ini/stack-diagram": {
+   "s": 2506,
+   "f": 133,
+   "d": "2026-11-15"
+  },
+  "Thysrael/Horizon": {
+   "s": 14396,
+   "f": 2080,
+   "d": "2026-11-15"
+  },
+  "mattpocock/skills": {
+   "s": 330970,
+   "f": 27804,
+   "d": "2026-11-23",
+   "ps": 324744,
+   "pd": "2026-11-15"
+  },
+  "JuneYaooo/rea-video": {
+   "s": 8842,
+   "f": 1307,
+   "d": "2026-11-15"
+  },
+  "gauge-sh/gauge-cli": {
+   "s": 151,
+   "f": 11,
+   "d": "2026-11-15"
+  },
+  "max-sixty/worktrunk": {
+   "s": 12537,
+   "f": 497,
+   "d": "2026-11-15"
+  },
+  "milind-soni/OpenMausBot": {
+   "s": 23007,
+   "f": 3203,
+   "d": "2026-11-15"
+  },
+  "google/elephant-goldfish-model": {
+   "s": 19403,
+   "f": 1442,
+   "d": "2026-11-15"
+  },
+  "DIYgod/pinky": {
+   "s": 2183,
+   "f": 238,
+   "d": "2026-11-15"
+  },
+  "homeassistant-ai/ha-mcp": {
+   "s": 7852,
+   "f": 478,
+   "d": "2026-11-15"
+  },
+  "anthropics/claude-quickstarts": {
+   "s": 21021,
+   "f": 3500,
+   "d": "2026-11-15"
+  },
+  "kuafuai/andee": {
+   "s": 6141,
+   "f": 287,
+   "d": "2026-11-15"
+  },
+  "debpalash/VoiceStudio": {
+   "s": 111648,
+   "f": 12385,
+   "d": "2026-11-16"
+  },
+  "JiaFeiMiao-K-Cat/DiscImageStudio": {
+   "s": 10866,
+   "f": 424,
+   "d": "2026-11-26",
+   "ps": 10732,
+   "pd": "2026-11-24"
+  },
+  "ag-ui-protocol/ag-ui": {
+   "s": 21792,
+   "f": 2189,
+   "d": "2026-11-26",
+   "ps": 21478,
+   "pd": "2026-11-24"
+  },
+  "dream-num/univer": {
+   "s": 31913,
+   "f": 2872,
+   "d": "2026-11-26",
+   "ps": 31615,
+   "pd": "2026-11-24"
+  },
+  "elementalsouls/Claude-BugHunter": {
+   "s": 23754,
+   "f": 2423,
+   "d": "2026-11-26",
+   "ps": 22206,
+   "pd": "2026-11-25"
+  },
+  "Immortal-Protocols/lastbook": {
+   "s": 2809,
+   "f": 346,
+   "d": "2026-11-21",
+   "ps": 1104,
+   "pd": "2026-11-17"
+  },
+  "NVIDIA/SkillEvaluator": {
+   "s": 3999,
+   "f": 534,
+   "d": "2026-11-19",
+   "ps": 3141,
+   "pd": "2026-11-17"
+  },
+  "kajisho5/ffmpeg-skill": {
+   "s": 9468,
+   "f": 847,
+   "d": "2026-11-22",
+   "ps": 9070,
+   "pd": "2026-11-21"
+  },
+  "google-research/paper-orchestra": {
+   "s": 5565,
+   "f": 703,
+   "d": "2026-11-21",
+   "ps": 4792,
+   "pd": "2026-11-19"
+  },
+  "hitkeeen/blender-ai-mcp-addon": {
+   "s": 2384,
+   "f": 59,
+   "d": "2026-11-17"
+  },
+  "BaaRai/ARTEX": {
+   "s": 21491,
+   "f": 7988,
+   "d": "2026-11-26",
+   "ps": 18451,
+   "pd": "2026-11-24"
+  },
+  "RoutineMiku/apkstart": {
+   "s": 7054,
+   "f": 659,
+   "d": "2026-11-17"
+  },
+  "NYLLON-SOFTWARE/SignuDoc": {
+   "s": 2307,
+   "f": 415,
+   "d": "2026-11-19",
+   "ps": 1168,
+   "pd": "2026-11-17"
+  },
+  "bannedbook/fanqiang": {
+   "s": 57298,
+   "f": 8798,
+   "d": "2026-11-17"
+  },
+  "alibaba/open-code-review": {
+   "s": 53347,
+   "f": 4383,
+   "d": "2026-11-17"
+  },
+  "tradermonty/claude-trading-skills": {
+   "s": 6710,
+   "f": 1390,
+   "d": "2026-11-17"
+  },
+  "harry0703/MoneyPrinterTurbo": {
+   "s": 144123,
+   "f": 23111,
+   "d": "2026-11-17"
+  },
+  "krisgfx9/Wireless-Device-Battery-Monitor": {
+   "s": 5970,
+   "f": 500,
+   "d": "2026-11-22",
+   "ps": 5559,
+   "pd": "2026-11-21"
+  },
+  "erkamyaman/rust-anything": {
+   "s": 9818,
+   "f": 800,
+   "d": "2026-11-26",
+   "ps": 9008,
+   "pd": "2026-11-24"
+  },
+  "nexu-io/openmotion": {
+   "s": 14952,
+   "f": 1458,
+   "d": "2026-11-22",
+   "ps": 14400,
+   "pd": "2026-11-21"
+  },
+  "getarcaneapp/arcane": {
+   "s": 10052,
+   "f": 571,
+   "d": "2026-11-19"
+  },
+  "mdiri-ai/SoduWork": {
+   "s": 6638,
+   "f": 521,
+   "d": "2026-11-22",
+   "ps": 6241,
+   "pd": "2026-11-21"
+  },
+  "boykopovar/AnyPS5": {
+   "s": 59133,
+   "f": 5737,
+   "d": "2026-11-21"
+  },
+  "mvanhorn/last30days-skill": {
+   "s": 73786,
+   "f": 6513,
+   "d": "2026-11-24",
+   "ps": 73100,
+   "pd": "2026-11-23"
+  },
+  "Tencent/LoopForge": {
+   "s": 5588,
+   "f": 777,
+   "d": "2026-11-22",
+   "ps": 5371,
+   "pd": "2026-11-21"
+  },
+  "obra/superpowers": {
+   "s": 325535,
+   "f": 28871,
+   "d": "2026-11-24",
+   "ps": 324581,
+   "pd": "2026-11-23"
+  },
+  "ersinkoc/phonebox": {
+   "s": 4816,
+   "f": 601,
+   "d": "2026-11-22",
+   "ps": 4395,
+   "pd": "2026-11-21"
+  },
+  "HKUDS/CLI-Anything": {
+   "s": 65297,
+   "f": 5939,
+   "d": "2026-11-25",
+   "ps": 64219,
+   "pd": "2026-11-24"
+  },
+  "simplexai-labs/linger": {
+   "s": 3651,
+   "f": 346,
+   "d": "2026-11-22",
+   "ps": 3143,
+   "pd": "2026-11-21"
+  },
+  "jingyaogong/minimind": {
+   "s": 70698,
+   "f": 9186,
+   "d": "2026-11-25",
+   "ps": 69177,
+   "pd": "2026-11-23"
+  },
+  "XiaoYouChR/Ghost-Downloader-3": {
+   "s": 18727,
+   "f": 1125,
+   "d": "2026-11-26",
+   "ps": 17856,
+   "pd": "2026-11-25"
+  },
+  "DeanChensj/jiangshan-map": {
+   "s": 8620,
+   "f": 1060,
+   "d": "2026-11-21"
+  },
+  "deepseek-ai/chat-demo": {
+   "s": 5181,
+   "f": 1195,
+   "d": "2026-11-21"
+  },
+  "firecrawl/firecrawl": {
+   "s": 206557,
+   "f": 10797,
+   "d": "2026-11-22"
+  },
+  "havenicec/google-qr-sms-helper": {
+   "s": 6348,
+   "f": 1028,
+   "d": "2026-11-26",
+   "ps": 5613,
+   "pd": "2026-11-25"
+  },
+  "XinaTian/MROffice": {
+   "s": 5146,
+   "f": 506,
+   "d": "2026-11-26",
+   "ps": 4493,
+   "pd": "2026-11-25"
+  },
+  "bol-van/zapret": {
+   "s": 17017,
+   "f": 1220,
+   "d": "2026-11-22"
+  },
+  "baidu/Unlimited-OCR": {
+   "s": 31725,
+   "f": 3403,
+   "d": "2026-11-22"
+  },
+  "bookwjitchieni1986/blender-ai-mcp-addon": {
+   "s": 2734,
+   "f": 36,
+   "d": "2026-11-22"
+  },
+  "WhiteTowerAI/ohmygame": {
+   "s": 2826,
+   "f": 340,
+   "d": "2026-11-22"
+  },
+  "truelockmc/streambert": {
+   "s": 6955,
+   "f": 683,
+   "d": "2026-11-22"
+  },
+  "ItsNotRexed/Leonida": {
+   "s": 18877,
+   "f": 1594,
+   "d": "2026-11-23",
+   "ps": 9420,
+   "pd": "2026-11-22"
+  },
+  "AFK-surf/xnulinux": {
+   "s": 4100,
+   "f": 199,
+   "d": "2026-11-26",
+   "ps": 2821,
+   "pd": "2026-11-24"
+  },
+  "pierridotite/mobile-agent-testers": {
+   "s": 2422,
+   "f": 250,
+   "d": "2026-11-26",
+   "ps": 2068,
+   "pd": "2026-11-25"
+  },
+  "EL4CTEO/fast-anything": {
+   "s": 3423,
+   "f": 232,
+   "d": "2026-11-24",
+   "ps": 2613,
+   "pd": "2026-11-23"
+  },
+  "lixiaoxiao9888-create/manju-laoli-skill": {
+   "s": 3047,
+   "f": 378,
+   "d": "2026-11-24",
+   "ps": 2808,
+   "pd": "2026-11-23"
+  },
+  "erkamyaman/safe-anything": {
+   "s": 282,
+   "f": 18,
+   "d": "2026-11-23"
+  },
+  "os6/nospeaker": {
+   "s": 1621,
+   "f": 82,
+   "d": "2026-11-24",
+   "ps": 856,
+   "pd": "2026-11-23"
+  },
+  "xerj-org/xerj": {
+   "s": 20146,
+   "f": 1224,
+   "d": "2026-11-23"
+  },
+  "zhouxiaoka/autoclip": {
+   "s": 16630,
+   "f": 2362,
+   "d": "2026-11-26",
+   "ps": 15862,
+   "pd": "2026-11-25"
+  },
+  "Hut-hzf/ung220z-tool": {
+   "s": 5206,
+   "f": 1130,
+   "d": "2026-11-26",
+   "ps": 4693,
+   "pd": "2026-11-25"
+  },
+  "trina-app/trina-ax": {
+   "s": 274,
+   "f": 22,
+   "d": "2026-11-23"
+  },
+  "omonkeyz/xbox-emulator": {
+   "s": 1474,
+   "f": 89,
+   "d": "2026-11-23"
+  },
+  "jxy333967/jianxunyun": {
+   "s": 348,
+   "f": 1,
+   "d": "2026-11-23"
+  },
+  "diggerhq/opencomputer": {
+   "s": 1624,
+   "f": 205,
+   "d": "2026-11-23"
+  },
+  "Augani/openreel-video": {
+   "s": 6358,
+   "f": 954,
+   "d": "2026-11-23"
+  },
+  "a2ui-project/a2ui": {
+   "s": 18247,
+   "f": 1470,
+   "d": "2026-11-23"
+  },
+  "swamimalode07/rare-ui": {
+   "s": 2568,
+   "f": 116,
+   "d": "2026-11-23"
+  },
+  "atuizz/posewear": {
+   "s": 1852,
+   "f": 411,
+   "d": "2026-11-23"
+  },
+  "ivall/xcl": {
+   "s": 8424,
+   "f": 1164,
+   "d": "2026-11-26",
+   "ps": 8097,
+   "pd": "2026-11-25"
+  },
+  "Marvisak/VIctory": {
+   "s": 12917,
+   "f": 2116,
+   "d": "2026-11-26",
+   "ps": 11952,
+   "pd": "2026-11-25"
+  },
+  "nickrunning/wechat-selkies": {
+   "s": 4413,
+   "f": 509,
+   "d": "2026-11-25",
+   "ps": 4193,
+   "pd": "2026-11-24"
+  },
+  "google-gemini/gemini-api-cli": {
+   "s": 3462,
+   "f": 251,
+   "d": "2026-11-26",
+   "ps": 2748,
+   "pd": "2026-11-25"
+  },
+  "4lwayz/portwatch-vi": {
+   "s": 4866,
+   "f": 148,
+   "d": "2026-11-26",
+   "ps": 3279,
+   "pd": "2026-11-25"
+  },
+  "LadybirdBrowser/ladybird": {
+   "s": 69308,
+   "f": 3315,
+   "d": "2026-11-26",
+   "ps": 69010,
+   "pd": "2026-11-25"
+  },
+  "shirudo-dev/shirudo": {
+   "s": 2251,
+   "f": 222,
+   "d": "2026-11-26",
+   "ps": 1212,
+   "pd": "2026-11-24"
+  },
+  "zed-industries/gpui": {
+   "s": 2332,
+   "f": 25,
+   "d": "2026-11-26",
+   "ps": 1885,
+   "pd": "2026-11-25"
+  },
+  "ksjhk/api": {
+   "s": 1014,
+   "f": 0,
+   "d": "2026-11-24"
+  },
+  "kunkundi/crossdesk": {
+   "s": 8263,
+   "f": 888,
+   "d": "2026-11-26",
+   "ps": 7124,
+   "pd": "2026-11-24"
+  },
+  "Developing-Gamer/agent-sim": {
+   "s": 361,
+   "f": 42,
+   "d": "2026-11-24"
+  },
+  "deterministic-machines/deslop-please": {
+   "s": 481,
+   "f": 14,
+   "d": "2026-11-24"
+  },
+  "wquguru/cicada": {
+   "s": 2907,
+   "f": 454,
+   "d": "2026-11-24"
+  },
+  "anthropics/formal-math": {
+   "s": 839,
+   "f": 120,
+   "d": "2026-11-24"
+  },
+  "wzyn20051216/solidworks-automation-skill": {
+   "s": 2580,
+   "f": 232,
+   "d": "2026-11-24"
+  },
+  "alirezadir/AIMLInterviews": {
+   "s": 10296,
+   "f": 1809,
+   "d": "2026-11-24"
+  },
+  "Zettrox/ztrx": {
+   "s": 1371,
+   "f": 258,
+   "d": "2026-11-25"
+  },
+  "crhywun/g1-acq": {
+   "s": 946,
+   "f": 251,
+   "d": "2026-11-25"
+  },
+  "anhao/ai-pose-gallery-zh": {
+   "s": 9043,
+   "f": 2327,
+   "d": "2026-11-25"
+  },
+  "seanhowarthdev/Roam-Control": {
+   "s": 2053,
+   "f": 336,
+   "d": "2026-11-26",
+   "ps": 1518,
+   "pd": "2026-11-25"
+  },
+  "Smart-Paocai/VioletToolBox": {
+   "s": 1354,
+   "f": 124,
+   "d": "2026-11-25"
+  },
+  "cathrynlavery/diagram-design": {
+   "s": 73486,
+   "f": 4891,
+   "d": "2026-11-26",
+   "ps": 72545,
+   "pd": "2026-11-25"
+  },
+  "RMvdesi/obsidian-prism": {
+   "s": 1787,
+   "f": 67,
+   "d": "2026-11-26"
+  },
+  "jub0t/Concat": {
+   "s": 20955,
+   "f": 2550,
+   "d": "2026-11-26"
+  },
+  "alesha-pro/llm.asm": {
+   "s": 937,
+   "f": 135,
+   "d": "2026-11-26"
+  },
+  "lsernau/grh-lean": {
+   "s": 694,
+   "f": 70,
+   "d": "2026-11-26"
+  },
+  "opensetlabs/openset-llm": {
+   "s": 1345,
+   "f": 126,
+   "d": "2026-11-26"
+  },
+  "antigravity-cn-community/Antigravity-Chinese-Localization": {
+   "s": 2806,
+   "f": 76,
+   "d": "2026-11-26"
+  },
+  "magnitudedev/magnitude": {
+   "s": 8806,
+   "f": 638,
+   "d": "2026-11-26"
+  },
+  "VUILabsAI/Luna-Translator": {
+   "s": 509,
+   "f": 5,
+   "d": "2026-11-26"
+  },
+  "perixtar/Tech-OA-Interview-Questions": {
+   "s": 6406,
+   "f": 460,
+   "d": "2026-11-26"
+  },
+  "Open-Dev-Society/OpenStock": {
+   "s": 22171,
+   "f": 2752,
+   "d": "2026-11-26"
+  }
+ }
+}
+</script>
+
+<script>
+(function(){
+const D = JSON.parse(document.getElementById('trend-data').textContent);
+const R = D.repos || {};
+const days = (D.days || []).slice().sort((a,b)=>a.date.localeCompare(b.date));
+const months = (D.months || []).slice().sort((a,b)=>a.month.localeCompare(b.month));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const k = n => n >= 1000 ? (Math.round(n/100)/10).toString().replace(/\.0$/,'') + 'k' : String(n);
+const dmy = d => { const [y,m,dd] = d.split('-'); return dd + '/' + m + '/' + y; };
+const dm = d => { const [,m,dd] = d.split('-'); return dd + '/' + m; };
+const WD = ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+const wday = d => WD[new Date(d + 'T00:00:00').getDay()];
+const isSec = r => !!(R[r] && R[r].sec);
+const GH = D.gh || {};
+function ghPart(repo){ /* tổng sao GitHub, cập nhật mỗi tối; kèm số sao tăng so với lần trước */
+  const g = GH[repo]; if (!g || g.s == null) return '';
+  let t = '★ ' + k(g.s) + ' tổng';
+  if (g.ps != null && g.pd){ const x = g.s - g.ps; t += ' (' + (x >= 0 ? '+' : '−') + k(Math.abs(x)) + ' từ ' + dm(g.pd) + ')'; }
+  return t;
+}
+
+function li(rank, repo, metaParts, tags){
+  const info = R[repo] || {};
+  const meta = [info.lang, ghPart(repo), ...metaParts].filter(Boolean).join(' · ');
+  const t = (isSec(repo) ? '<span class="tag sec">Security</span>' : '') + (tags || '');
+  return `<li data-repo="${esc(repo)}"><span class="rk">${String(rank).padStart(2,'0')}</span>`+
+    `<div class="line1"><a class="slug" href="https://github.com/${esc(repo)}" target="_blank" rel="noopener">${esc(repo)}</a>`+
+    `<span class="meta">${esc(meta)}</span>${t}<button type="button" class="fav" data-fav="${esc(repo)}" aria-pressed="false" hidden>☆ Quan tâm</button></div><p class="purpose">${info.purpose ? esc(info.purpose) : '—'}</p></li>`;
+}
+function secline(list){
+  const xs = list.filter(isSec);
+  return `<p class="secline"><span>Security</span>${xs.length ? xs.map(x=>'<b>'+esc(x)+'</b>').join(', ') : 'không có'}</p>`;
+}
+
+/* ---------- Số liệu mới nhất của từng repo: tính lại từ "days" ở mỗi lần cập nhật ---------- */
+const latest = {};
+days.forEach(d => (d.weekly||[]).forEach(w => { latest[w.repo] = {stars:w.stars, forks:w.forks, ts:w.ts, date:d.date, week:d.week}; }));
+const lastW = days.slice().reverse().find(d => (d.weekly||[]).length);
+const prevW = lastW ? days.slice().reverse().find(d => d.date < lastW.date && (d.weekly||[]).length) : null;
+const inTop = r => !!(lastW && latest[r] && latest[r].date === lastW.date);
+const hot = (a,b) => (inTop(b.repo)-inTop(a.repo)) || (latest[b.repo].stars-latest[a.repo].stars) || (latest[a.repo].ts-latest[b.repo].ts);
+function renderNow(){
+  const el = document.getElementById('now'); if (!el) return;
+  if (!lastW){ el.innerHTML = ''; return; }
+  const items = lastW.weekly.slice().sort((a,b)=>a.ts-b.ts);
+  const pm = new Map(prevW ? prevW.weekly.map(w=>[w.repo,w]) : []);
+  const same = prevW && prevW.week === lastW.week;
+  const wkno = (lastW.week||'').split('-')[1];
+  el.innerHTML = `<div class="block-head"><h2>Top tuần hiện tại · tuần ${esc(wkno)}</h2><span class="sort">Số liệu ${dmy(lastW.date)} · xếp theo hạng trendshift${prevW ? ' · so với ' + dm(prevW.date) : ''}</span></div>`+
+    secline(items.map(i=>i.repo)) +
+    `<ol class="repos">${items.map(w=>{
+      const p = pm.get(w.repo); let mv = '', ds = '';
+      if (prevW){
+        if (!p) mv = 'mới vào top';
+        else { const df = p.ts - w.ts; mv = df > 0 ? '↑' + df + ' hạng' : df < 0 ? '↓' + (-df) + ' hạng' : 'giữ hạng';
+          if (same){ const x = w.stars - p.stars; ds = (x >= 0 ? 'thêm ' : 'giảm ') + k(Math.abs(x)) + ' sao'; } }
+      }
+      return li(w.ts, w.repo, ['+'+k(w.stars)+' sao', '+'+k(w.forks)+' fork', mv, ds]);
+    }).join('')}</ol>`;
+}
+
+/* ---------- Bảng tháng ---------- */
+const curMonth = months[months.length - 1];
+const monthFor = date => { // bảng tháng đang hiển thị vào ngày đó (tháng gần nhất trước tháng của ngày)
+  const ym = date.slice(0,7); let m = null;
+  for (const x of months) if (x.month < ym) m = x;
+  return m || curMonth;
+};
+function renderMonth(){
+  const el = document.getElementById('month');
+  if (!curMonth){ el.innerHTML = '<div class="block-head"><h2>Top tháng</h2></div><p class="note">Chưa có dữ liệu tháng.</p>'; return; }
+  const [y,m] = curMonth.month.split('-');
+  const items = curMonth.items.slice().sort((a,b)=>a.ts-b.ts);
+  const daysIn = repo => days.filter(d => d.date.slice(0,7) > curMonth.month && (d.weekly||[]).some(w=>w.repo===repo)).length;
+  el.innerHTML = `<div class="block-head"><h2>Top tháng · ${m}/${y}</h2><span class="sort">Xếp theo hạng trendshift: tăng đều suốt cả tháng</span></div>`+
+    secline(items.map(i=>i.repo)) +
+    `<ol class="repos">${items.map(i=>{const n=daysIn(i.repo);return li(i.ts,i.repo,['+'+k(i.stars)+' sao','+'+k(i.forks)+' fork', n? n+' ngày ở top tuần':''])}).join('')}</ol>`;
+}
+
+/* ---------- Biểu đồ ---------- */
+const SLOTS = ['--s1','--s2','--s3','--s4'];
+const allWeekly = [...new Set(days.flatMap(d=>(d.weekly||[]).map(w=>w.repo)))];
+const last = days[days.length-1];
+const latestOrder = last ? (last.weekly||[]).slice().sort((a,b)=>b.stars-a.stars).map(w=>w.repo) : [];
+const chipRepos = [...latestOrder, ...allWeekly.filter(r=>!latestOrder.includes(r))];
+let sel = {}; // repo -> slot index (màu đi theo repo, không đổi khi bỏ chọn repo khác)
+latestOrder.slice(0,4).forEach((r,i)=>sel[r]=i);
+const val = (d, repo) => { const w=(d.weekly||[]).find(x=>x.repo===repo); return w ? w.stars : null; };
+
+function renderTrend(){
+  const el = document.getElementById('trend');
+  let html = `<div class="block-head"><h2>Xu hướng top tuần</h2><span class="sort">Sao tăng trong 7 ngày (theo trendshift) ở mỗi lần cập nhật · chọn tối đa 4 repo</span></div>`;
+  if (days.length < 2){
+    html += `<p class="note">Biểu đồ cần ít nhất 2 ngày dữ liệu. Hiện có ${days.length} ngày${last ? ' ('+dmy(last.date)+')' : ''}; đường xu hướng sẽ xuất hiện từ lần cập nhật tiếp theo.</p>`;
+    el.innerHTML = html; return;
+  }
+  html += `<div class="chips" role="group" aria-label="Chọn repo">${chipRepos.map(r=>{
+    const on = r in sel; return `<button type="button" class="chip" id="chip-${esc(r.replace(/[^a-z0-9]/gi,'-'))}" data-r="${esc(r)}" aria-pressed="${on}"><i style="${on?'background:var('+SLOTS[sel[r]]+')':''}"></i>${esc(r.split('/')[1])}</button>`}).join('')}</div>`;
+  html += `<div class="chart-box"><svg id="tsvg" viewBox="0 0 640 280" role="img" aria-label="Biểu đồ sao tăng trong tuần theo ngày"></svg><div class="tip" id="tip" hidden></div></div>`;
+  html += `<details><summary>Xem dạng bảng</summary><div class="table-wrap" id="ttable"></div></details>`;
+  el.innerHTML = html;
+  el.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{
+    const r=b.dataset.r;
+    if (r in sel) delete sel[r];
+    else { const used=Object.values(sel); const free=[0,1,2,3].find(i=>!used.includes(i)); if (free===undefined) return; sel[r]=free; }
+    renderTrend();
+  }));
+  drawChart();
+}
+function drawChart(){
+  const svg = document.getElementById('tsvg'), tip = document.getElementById('tip');
+  const W=640,H=280,ml=44,mr=130,mt=10,mb=28, iw=W-ml-mr, ih=H-mt-mb;
+  const reps = Object.keys(sel).sort((a,b)=>sel[a]-sel[b]);
+  const n = days.length;
+  let max = 0; reps.forEach(r=>days.forEach(d=>{const v=val(d,r); if(v!=null&&v>max)max=v;}));
+  if (!max) max = 1000;
+  const step = (()=>{const raw=max/4, p=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/p; return (f<=1?1:f<=2?2:f<=5?5:10)*p;})();
+  const top = Math.ceil(max/step)*step;
+  const x = i => ml + (n===1 ? iw/2 : i*iw/(n-1));
+  const y = v => mt + ih - v/top*ih;
+  let g = '';
+  for (let v=0; v<=top+1e-9; v+=step) g += `<line x1="${ml}" x2="${ml+iw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${ml-6}" y="${y(v)+4}" text-anchor="end">${k(v)}</text>`;
+  const every = Math.max(1, Math.ceil(n/7));
+  days.forEach((d,i)=>{ if (i%every===0 || i===n-1) g += `<text x="${x(i)}" y="${H-8}" text-anchor="middle">${dm(d.date)}</text>`; });
+  const labels = [];
+  reps.forEach(r=>{
+    const c = `var(${SLOTS[sel[r]]})`; let path='', pen=false, lastPt=null;
+    days.forEach((d,i)=>{ const v=val(d,r); if(v==null){pen=false;return;} path += (pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)+' '; pen=true; lastPt=[x(i),y(v)]; });
+    g += `<path d="${path}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    days.forEach((d,i)=>{ const v=val(d,r); if(v!=null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${c}" stroke="var(--surface)" stroke-width="2"/>`; });
+    if (lastPt) labels.push({y:lastPt[1], x:lastPt[0], r});
+  });
+  labels.sort((a,b)=>a.y-b.y); for (let i=1;i<labels.length;i++) if (labels[i].y-labels[i-1].y<13) labels[i].y=labels[i-1].y+13;
+  labels.forEach(l=>{ g += `<text class="dl" x="${ml+iw+8}" y="${l.y+4}">${esc(l.r.split('/')[1].slice(0,16))}</text>`; });
+  g += `<line id="xh" x1="0" x2="0" y1="${mt}" y2="${mt+ih}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
+  g += `<rect x="${ml}" y="${mt}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>`;
+  svg.innerHTML = g;
+  const hit = svg.querySelector('#hit'), xh = svg.querySelector('#xh');
+  const show = ev => {
+    const pt = svg.createSVGPoint(); pt.x=ev.clientX; pt.y=ev.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const i = Math.max(0, Math.min(n-1, Math.round((p.x-ml)/(iw/Math.max(1,n-1)))));
+    xh.setAttribute('x1',x(i)); xh.setAttribute('x2',x(i)); xh.setAttribute('visibility','visible');
+    const rows = reps.map(r=>{const v=val(days[i],r); return `<div><i style="background:var(${SLOTS[sel[r]]})"></i>${esc(r.split('/')[1])}: ${v==null?'—':'+'+k(v)}</div>`}).join('');
+    tip.innerHTML = `<div>${dmy(days[i].date)}</div>${rows}`; tip.hidden=false;
+    const box = svg.getBoundingClientRect(), sc = box.width/W;
+    tip.style.left = Math.min(Math.max(x(i)*sc+8, 70), box.width-70)+'px'; tip.style.top = (mt*sc+12)+'px';
+  };
+  hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show);
+  hit.addEventListener('pointerleave', ()=>{ tip.hidden=true; xh.setAttribute('visibility','hidden'); });
+  document.getElementById('ttable').innerHTML = `<table><thead><tr><th>Ngày</th>${reps.map(r=>'<th>'+esc(r.split('/')[1])+'</th>').join('')}</tr></thead><tbody>${
+    days.slice().reverse().map(d=>`<tr><td>${dmy(d.date)}</td>${reps.map(r=>{const v=val(d,r);return '<td>'+(v==null?'—':'+'+k(v))+'</td>'}).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- Mục ngày: chỉ repo chưa từng xuất hiện ---------- */
+function renderDays(){
+  const el = document.getElementById('days');
+  const seen = new Set(); const out = [];
+  days.forEach(d=>{
+    const mset = new Set(((monthFor(d.date)||{}).items||[]).map(i=>i.repo));
+    const mk = ((d.daily || d.marcko) && (d.daily || d.marcko).items) || [];
+    const mkSet = new Set(mk.map(i=>i.repo));
+    const wk = (d.weekly||[]).slice().sort((a,b)=>b.stars-a.stars || a.ts-b.ts);
+    const wNew = wk.filter(w=>!seen.has(w.repo) && !mset.has(w.repo)).sort(hot);
+    const wSet = new Set(wk.map(w=>w.repo));
+    const mNew = mk.filter(i=>!seen.has(i.repo) && !mset.has(i.repo) && !wSet.has(i.repo));
+    const hidden = wk.length - wNew.length;
+    wk.forEach(w=>seen.add(w.repo)); mk.forEach(i=>seen.add(i.repo));
+    out.push({d, wNew, mNew, hidden, wk, mkSet, wSet});
+  });
+  let html = `<div class="block-head"><h2>Repo mới theo ngày</h2><span class="sort">Số sao/fork và thứ tự lấy theo lần cập nhật mới nhất</span></div>`;
+  if (!out.length) html += '<p class="note">Chưa có dữ liệu ngày.</p>';
+  out.reverse().forEach(({d,wNew,mNew,hidden,wk,mkSet,wSet})=>{
+    const wkno = (d.week||'').split('-')[1];
+    html += `<article class="entry" data-date="${d.date}"><div class="entry-head"><h3>${wday(d.date)}, ${dmy(d.date)}</h3>`+
+      `<time datetime="${d.date}">${wNew.length} repo mới · ${hidden} đã có ở bảng tháng/ngày trước</time></div>`;
+    if (d.summary) html += `<p class="purpose">${esc(d.summary)}</p>`;
+    html += `<p class="src-label"><a href="https://trendshift.io/weekly" target="_blank" rel="noopener">trendshift.io · top tuần ${esc(wkno)}</a></p>`;
+    if (wNew.length){
+      html += secline(wNew.map(w=>w.repo));
+      html += `<ol class="repos">${wNew.map((w,i)=>{const L=latest[w.repo]; return li(i+1,w.repo,['+'+k(L.stars)+' sao','+'+k(L.forks)+' fork', inTop(w.repo) ? 'TS #'+L.ts+' hiện tại' : 'đã rời top tuần · số liệu '+dm(L.date)], mkSet.has(w.repo)?'<span class="tag both">2 nguồn</span>':'')}).join('')}</ol>`;
+    } else html += `<p class="note">Không có repo mới trong top tuần.</p>`;
+    if (d.daily){
+      const dc = d.daily;
+      html += `<p class="src-label"><a href="https://trendshift.io/" target="_blank" rel="noopener">trendshift.io · top ngày (UTC) · ${(dc.items||[]).length} repo</a></p>`;
+      if (!dc.ok) html += `<p class="note">Không đọc được: ${esc(dc.note || 'nguồn lỗi')}</p>`;
+      else if (mNew.length){
+        html += secline(mNew.map(m=>m.repo));
+        html += `<ol class="repos">${mNew.map((m,i)=>li(i+1,m.repo,['điểm '+m.score,'TS ngày #'+m.ts])).join('')}</ol>`;
+      } else html += `<p class="note">Không có repo mới ngoài top tuần và bảng tháng.</p>`;
+    } else {
+    const mkc = d.marcko || {};
+    html += `<p class="src-label"><a href="${esc(mkc.issue || 'https://github.com/marc-ko/daily-trending-repo/issues')}" target="_blank" rel="noopener">marc-ko · top 10 ngày</a></p>`;
+    if (!mkc.ok) html += `<p class="note">Không đọc được: ${esc(mkc.note || 'nguồn lỗi')}</p>`;
+    else if (mNew.length) html += `<ol class="repos">${mNew.map((m,i)=>li(i+1,m.repo,[m.total!=null?'★ '+k(m.total):''])).join('')}</ol>`;
+    else html += `<p class="note">Không có repo mới ngoài top tuần và bảng tháng.</p>`;
+    }
+    html += `</article>`;
+  });
+  el.innerHTML = html;
+}
+
+renderNow(); renderMonth(); renderTrend(); renderDays();
+
+/* ---------- Nút "Quan tâm": lưu vào db collection "favorites" (Claude đồng bộ sang trang Repo quan tâm) ---------- */
+const favKey = r => r.replace('/', '~');
+let favs = new Set(), favDb = null;
+function paintFavs(){
+  document.querySelectorAll('button.fav').forEach(b=>{
+    const on = favs.has(b.dataset.fav);
+    b.hidden = false; b.setAttribute('aria-pressed', on); b.textContent = on ? '★ Đã lưu' : '☆ Quan tâm';
+  });
+  const c = document.getElementById('favcount'); if (c) c.textContent = favs.size;
+}
+let msgT;
+function say(t){
+  let el = document.querySelector('.favmsg');
+  if (!el){ el = document.createElement('div'); el.className='favmsg'; el.setAttribute('role','status'); document.body.appendChild(el); }
+  el.textContent = t; el.hidden = false; clearTimeout(msgT); msgT = setTimeout(()=>{el.hidden = true;}, 3000);
+}
+/* Gọi tác vụ "Đồng bộ Repo quan tâm" (Claude Code Remote · fire_trigger). Gom các lần bấm liên tiếp trong 8 giây thành một lần gọi. */
+const SYNC_TRIGGER = 'trig_017GS8Y4V4mmdHWcwiHeY6P2';
+let syncT = null;
+function queueSync(){
+  clearTimeout(syncT);
+  syncT = setTimeout(async ()=>{
+    try {
+      const mcp = await window.claude.use('mcp');
+      if (!mcp){ say('Đã lưu. Trang Repo quan tâm sẽ cập nhật ở lần đồng bộ tối nay.'); return; }
+      await mcp.callTool('Claude Code Remote', 'fire_trigger', {trigger_id: SYNC_TRIGGER}, {cache:false});
+      say('Đang đồng bộ: trang Repo quan tâm sẽ cập nhật sau khoảng 1–3 phút.');
+    } catch(e){
+      say('Chưa gọi được đồng bộ ngay' + (e && e.code ? ' (' + e.code + ')' : '') + '. Repo vẫn đã lưu, tối nay sẽ được đồng bộ.');
+    }
+  }, 8000);
+}
+document.addEventListener('click', async ev=>{
+  const b = ev.target.closest('button.fav'); if (!b || !favDb) return;
+  const repo = b.dataset.fav, info = R[repo] || {}, ref = favDb.collection('favorites').doc(favKey(repo));
+  b.disabled = true;
+  try {
+    if (favs.has(repo)){ await ref.delete(); say('Đã bỏ ' + repo + '. Đang cập nhật trang Repo quan tâm…'); }
+    else { await ref.set({repo, purpose: info.purpose || '', lang: info.lang || '', sec: !!info.sec, addedAt: new Date().toISOString()}); say('Đã lưu ' + repo + '. Đang chuyển sang Repo quan tâm…'); }
+    queueSync();
+  } catch(e){ say(e && e.code === 'not_granted' ? 'Chỉ chủ trang mới lưu được repo.' : 'Không lưu được, thử lại sau.'); }
+  b.disabled = false;
+});
+(async()=>{
+  if (!window.claude || !window.claude.use) return;
+  const db = await window.claude.use('db'); if (!db) return;
+  favDb = db;
+  document.getElementById('favbar').classList.add('on');
+  db.collection('favorites').onSnapshot(snap=>{
+    favs = new Set(snap.docs.map(d=>(d.data()||{}).repo).filter(Boolean)); paintFavs();
+  }, ()=>{});
+  paintFavs();
+})();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</body></html>
